@@ -251,7 +251,9 @@ def ruff(root):
 
 
 RIDE_FILE = "app/ios/App/RideBrowser.swift"
-# every removal, move or replacement of a file in app/ios is listed here with its reason; any other is a hit.
+KT_RIDE_FILE = "app/android/app/src/main/java/bryton/app/RideStore.kt"
+# every removal, move or replacement of a file in app/ios, and every file write in app/android, is listed here with
+# its reason; any other is a hit.
 # Key: (file, first line of the call, stripped). An entry that matches nothing is a hit too.
 ALLOW_FILES = {
     ("app/ios/App/IntervalsLoop.swift", "defer { try? FileManager.default.removeItem(at: tmp) }"):
@@ -264,8 +266,35 @@ ALLOW_FILES = {
         "a workout's own file, not a ride",
     (RIDE_FILE, "try client.file().write(to: url, options: .atomic)"):
         "finish(): writes a downloaded ride whole, atomically (a temp file, then a rename)",
+    (KT_RIDE_FILE, "FileOutputStream(tmp).use { out ->"):
+        "save(): the ride's temp file, written whole and synced before the rename",
+    (KT_RIDE_FILE, "Files.move(tmp.toPath(), dest.toPath())"):
+        "save(): the rename into place, which refuses to replace a ride already kept",
 }
 FILE_CALL = re.compile(r"\b(removeItem|trashItem|replaceItemAt|moveItem)\(|\.write\(to:")
+# app/android: every call that deletes, moves or writes a file (stricter than Swift's: any write is reviewed)
+KT_CALL = re.compile(
+    r"\.(delete|deleteRecursively|deleteOnExit|renameTo|writeBytes|writeText|appendBytes|appendText|outputStream)\(|"
+    r"\bFiles\.(delete|deleteIfExists|move|copy|write|newOutputStream)\(|\b(FileOutputStream|RandomAccessFile)\(|"
+    r"\bcontentResolver\.delete\(|\bdeleteDocument\("
+)
+
+
+def kotlin_hits(name, text, allow):
+    """-> (hits, used) for one Kotlin file: every KT_CALL whose (file, first line) is not a key of `allow` is a hit."""
+    lines = text.split("\n")
+    hits, used = [], set()
+    for m in KT_CALL.finditer(text):
+        line = text.count("\n", 0, m.start()) + 1
+        first = lines[line - 1].strip()
+        if (name, first) in allow:
+            used.add((name, first))
+            continue
+        hits.append(
+            f"lint: ride-delete: {name}:{line}: `{m.group(0)}` is not allowed: the app never deletes or overwrites a "
+            "ride's file (AGENTS.md, never lose a ride); allowed only by ALLOW_FILES"
+        )
+    return hits, used
 
 
 def ride_hits(name, text, allow):
@@ -314,8 +343,12 @@ def ride_delete(root):
     for n in files(root):
         if n.startswith("app/ios/") and n.endswith(".swift"):
             h, u = ride_hits(n, (root / n).read_text(errors="replace"), ALLOW_FILES)
-            hits += h
-            used |= u
+        elif n.startswith("app/android/") and n.endswith(".kt"):
+            h, u = kotlin_hits(n, (root / n).read_text(errors="replace"), ALLOW_FILES)
+        else:
+            continue
+        hits += h
+        used |= u
     hits += [f"lint: ride-delete: tools/lint.py:0: stale ALLOW_FILES entry `{f}`: {l}" for f, l in ALLOW_FILES if (f, l) not in used]
     return hits
 
@@ -389,6 +422,30 @@ def selftest():
     ]
     for name, text in must_pass:
         hits, _ = ride_hits(name, text, ALLOW_FILES)
+        assert hits == [], (name, text, hits)
+    kt = "app/android/app/src/main/java/bryton/app/Other.kt"
+    kt_fail = [
+        (kt, "store.file(n).delete()"),
+        (kt, "File(dir, n).renameTo(bad)"),
+        (kt, "Files.deleteIfExists(p)"),
+        (kt, "Files.move(a, b, StandardCopyOption.REPLACE_EXISTING)"),
+        (kt, "f.writeBytes(bytes)"),
+        (kt, "FileOutputStream(f).use { it.write(b) }"),
+        (kt, "context.contentResolver.delete(uri, null, null)"),
+        (KT_RIDE_FILE, "dest.delete()"),
+        (KT_RIDE_FILE, "    FileOutputStream(dest).use { out ->"),
+    ]
+    for name, text in kt_fail:
+        hits, _ = kotlin_hits(name, text, ALLOW_FILES)
+        assert hits, (name, text)
+    kt_pass = [
+        (KT_RIDE_FILE, "        FileOutputStream(tmp).use { out ->\n            out.write(bytes)\n        }"),
+        (KT_RIDE_FILE, "Files.move(tmp.toPath(), dest.toPath())"),
+        (kt, "val bytes = context.contentResolver.openInputStream(uri)?.use { it.readNBytes(MAX) }"),
+        (kt, "// a ride is never deleted(here)"),
+    ]
+    for name, text in kt_pass:
+        hits, _ = kotlin_hits(name, text, ALLOW_FILES)
         assert hits == [], (name, text, hits)
     selftest_keys()
     print("lint selftest: ok")

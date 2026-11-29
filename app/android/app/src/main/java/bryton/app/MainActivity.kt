@@ -1,8 +1,10 @@
-// The app's one screen: asks for Bluetooth, then shows the link and the unit's rides.
+// The app's one screen: asks for Bluetooth, then shows the link, the route import and the rides (download, share).
 
 package bryton.app
 
 import android.Manifest
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -21,18 +23,23 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import java.io.File
 import uniffi.bryton_app_core.RideEntry
 
 class MainActivity : ComponentActivity() {
@@ -70,32 +77,77 @@ private fun RidesScreen(session: FileSession, start: () -> Unit) {
             denied -> "Bluetooth permission refused: allow Nearby devices in the app's settings."
             !session.ready -> "Looking for the unit…"
             session.phase == FileSession.Phase.Listing -> "Reading the unit's rides…"
+            session.phase == FileSession.Phase.Downloading -> "Downloading ${rideTitle(session.wanted ?: "")}…"
+            session.phase == FileSession.Phase.Writing -> "Sending the route…"
             else -> "Connected"
         }
         Text(status)
         session.message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (session.debug.isNotEmpty()) Text(session.debug, style = MaterialTheme.typography.bodySmall)
-        Button(
-            onClick = { session.refresh() },
-            enabled = session.ready && session.phase != FileSession.Phase.Listing,
-        ) { Text("Refresh") }
+        Transfer(session)
+        RoutePanel(session)
+        HorizontalDivider()
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Rides", style = MaterialTheme.typography.titleMedium)
+            Button(onClick = { session.refresh() }, enabled = session.ready && session.phase != FileSession.Phase.Listing) {
+                Text("Refresh")
+            }
+        }
         if (session.listed && session.rides.isEmpty()) Text("No rides on the unit.")
         LazyColumn {
             items(session.rides, key = { it.name }) { ride ->
-                RideRow(ride)
+                RideRow(session, ride)
                 HorizontalDivider()
             }
         }
     }
 }
 
+/** The bar of the download or send under way, with Cancel for a download. */
 @Composable
-private fun RideRow(ride: RideEntry) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(rideTitle(ride.name))
-        Text("${ride.size.toLong() / 1024} KB")
+private fun Transfer(session: FileSession) {
+    val p = session.progress
+    val running = session.phase == FileSession.Phase.Downloading || session.phase == FileSession.Phase.Writing
+    if (!running || p.total == 0u) return
+    LinearProgressIndicator(progress = { p.received.toFloat() / p.total.toFloat() }, modifier = Modifier.fillMaxWidth())
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("${size(p.received.toLong())} of ${size(p.total.toLong())}", style = MaterialTheme.typography.bodySmall)
+        if (session.phase == FileSession.Phase.Downloading) TextButton(onClick = { session.cancel() }) { Text("Cancel") }
     }
 }
+
+@Composable
+private fun RideRow(session: FileSession, ride: RideEntry) {
+    val context = LocalContext.current
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(rideTitle(ride.name))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(size(ride.size.toLong()))
+            if (ride.name in session.saved) {
+                TextButton(onClick = { share(context, session.store.file(ride.name)) }) { Text("Share") }
+            } else {
+                val idle = session.phase == FileSession.Phase.Idle || session.phase == FileSession.Phase.Failed
+                TextButton(onClick = { session.download(ride) }, enabled = session.ready && idle) { Text("Download") }
+            }
+        }
+    }
+}
+
+/** Hands a saved ride to another app (Strava, Files, mail) through the FileProvider of the manifest. */
+private fun share(context: Context, file: File) {
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+    val send = Intent(Intent.ACTION_SEND)
+        .setType("application/octet-stream")
+        .putExtra(Intent.EXTRA_STREAM, uri)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    context.startActivity(Intent.createChooser(send, "Share ride"))
+}
+
+private fun size(bytes: Long) = if (bytes < 1024) "$bytes B" else "${bytes / 1024} KB"
 
 /** `YYMMDDhhmmss` as `20YY-MM-DD hh:mm`; any other name as it is. */
 private fun rideTitle(n: String): String {

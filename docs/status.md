@@ -1306,3 +1306,11 @@ Fully seen; kept here for the numbers. The partly seen ones stay in their area a
 3. **A settings file** to free the backup registers (docs/roadmap.md).
 4. Everything under 'Not yet seen on the unit', on the unit, as the owner rides it.
 5. D-cache on for the SDRAM (hw.rs PanelDma cache contract), the next drawing gain.
+6. **Course names from the phone** (Android app, 2026-11-29):
+   - **Full 20 characters:** the ride build (`EMMC_WRITE=1`) leaves the fast link off (main.rs `FAST_LINK`), so the
+     MTU is 23 and WRITE_BEGIN takes 8 characters (filesvc.rs, Courses). It comes with step 8 of the BLE checklist
+     above (`FAST_LINK=1 EMMC_WRITE=1` after the owner's ride test), not with an app change.
+   - **Non-ASCII names (`öäå`):** today the core folds them (`route.rs` `route_name`: "Göteborg" is "Goteborg").
+     Taking them needs `filesvc::CourseName` to accept UTF-8 (the 20 counted in characters, the write's room in
+     bytes), the FAT writer's long names in UTF-16 (now ASCII only, fat/write.rs `valid_name`), the COURSES menu's
+     font to draw them, and the core's `route_name` / `courseWriteCommand` to stop folding. Fuzz the new names.

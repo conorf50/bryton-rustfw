@@ -23,6 +23,9 @@ android {
 
     buildFeatures { compose = true }
 
+    // The main user only: installDebug otherwise also installs into Samsung's Dual Messenger (its own permissions).
+    installation { installOptions += listOf("--user", "0") }
+
     // Written by build-core.sh: the Rust core and its UniFFI bindings.
     sourceSets["main"].kotlin.directories.add("../Generated/kotlin")
     sourceSets["main"].jniLibs.directories.add("../Generated/jniLibs")

@@ -66,6 +66,7 @@ class BleFileTransport(private val context: Context) : FileTransport {
     // Each op starts one GATT call and returns whether the stack took it; its callback calls next().
     private val ops = ArrayDeque<() -> Boolean>()
     private var opInFlight = false
+    private var mtuPending = false
 
     private fun onMain(f: () -> Unit) { main.post(f) }
 
@@ -147,6 +148,7 @@ class BleFileTransport(private val context: Context) : FileTransport {
         while (ops.isNotEmpty()) {
             if (ops.removeFirst()()) {
                 opInFlight = true
+                ble.postDelayed(stuck, OP_TIMEOUT_MS)
                 return
             }
         }
@@ -154,8 +156,37 @@ class BleFileTransport(private val context: Context) : FileTransport {
     }
 
     private fun next() {
+        ble.removeCallbacks(stuck)
         opInFlight = false
         runNext()
+    }
+
+    // A call never answered: the MTU request (seen on a link HID kept up while the app restarted) goes on at 23;
+    // anything else drops the link.
+    private val stuck = Runnable {
+        if (mtuPending) {
+            mtuPending = false
+            next()
+        } else {
+            gatt?.let { drop(it, "a Bluetooth call got no answer") }
+        }
+    }
+
+    /** Forgets the link and connects again with a fresh client: reusing one after an error (often 133) keeps failing. */
+    private fun drop(g: BluetoothGatt, why: String) {
+        ble.removeCallbacks(stuck)
+        control = null
+        dataChar = null
+        ops.clear()
+        opInFlight = false
+        mtuPending = false
+        onMain {
+            onDebug?.invoke("Link dropped ($why), reconnecting")
+            onLost?.invoke()
+        }
+        g.close()
+        if (gatt === g) gatt = null
+        ble.postDelayed({ if (gatt == null) connect(g.device, autoConnect = true) }, 1000)
     }
 
     private fun subscribe(g: BluetoothGatt, d: BluetoothGattCharacteristic) = enqueue {
@@ -168,26 +199,18 @@ class BleFileTransport(private val context: Context) : FileTransport {
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
             if (newState == BluetoothProfile.STATE_CONNECTED) {
                 mtu = DEFAULT_MTU
-                enqueue { g.requestMtu(UNIT_MTU) }
+                enqueue {
+                    mtuPending = g.requestMtu(UNIT_MTU)
+                    mtuPending
+                }
                 enqueue { g.discoverServices() }
                 return
             }
-            if (newState != BluetoothProfile.STATE_DISCONNECTED) return
-            control = null
-            dataChar = null
-            ops.clear()
-            opInFlight = false
-            onMain {
-                onDebug?.invoke("Link dropped (status $status), reconnecting")
-                onLost?.invoke()
-            }
-            // A fresh client each time: reusing one after an error (often status 133) keeps failing.
-            g.close()
-            if (gatt === g) gatt = null
-            ble.postDelayed({ if (gatt == null) connect(g.device, autoConnect = true) }, 1000)
+            if (newState == BluetoothProfile.STATE_DISCONNECTED) drop(g, "status $status")
         }
 
         override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) {
+            mtuPending = false
             if (status == BluetoothGatt.GATT_SUCCESS) this@BleFileTransport.mtu = mtu
             next()
         }
@@ -248,6 +271,8 @@ class BleFileTransport(private val context: Context) : FileTransport {
         const val DEFAULT_MTU = 23
         // The unit's radio is configured for ATT MTU 247 (docs/app.md, the fast link).
         const val UNIT_MTU = 247
+        // Longer than any answer seen (MTU and discovery about 0.1 s, a write's response one connection event).
+        const val OP_TIMEOUT_MS = 5000L
         // A missing service means Android holds an old copy of the unit's table (no Service Changed: docs/app.md).
         const val STALE_TABLE =
             "The phone has an old copy of the unit's services. In Settings > Connected devices, forget S510, then on the unit open PHONE > PAIR and pair again."

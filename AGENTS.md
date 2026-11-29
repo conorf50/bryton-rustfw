@@ -23,7 +23,7 @@ bar (public repo docs/how-it-works.md, "How a ride is saved"):
   entry.
 - **The phone app never deletes or overwrites a ride's file:** a damaged copy is set aside as `.fit.bad` (up to
   three: `.fit.bad.2`, `.fit.bad.3`) and read again from the unit; tools/lint.py checks every file removal or move
-  in app/ios (2026-11-10).
+  in app/ios (2026-11-10), and every file write, move or removal in app/android (2026-11-29).
 - **Tested before any ride build:** host tests that cut the write at every point and check the resume, and on
   the unit a start, a restart mid-ride, then a save.
 
@@ -162,12 +162,13 @@ passes `./check.sh`. Agents never switch the main checkout: worktrees fork from 
 main first.
 
 **Review before push**for ride data and the transfer, quick fixes included: a change to the phone app's ride files
-(app/ios/App/RideBrowser.swift, RideLibrary.swift, IntervalsLoop.swift), app/core/src/files.rs, src/storage/ (the
+(app/ios/App/RideBrowser.swift, RideLibrary.swift, IntervalsLoop.swift; app/android's FileSession.kt and RideStore.kt),
+app/core/src/files.rs, src/storage/ (the
 recorder, FAT, FIT) or src/app/filesvc.rs is pushed only after a `reviewer` pass cleared its last commit, named in the
 runner's brief as `reviewed: <sha>...`; the runner pushes only when each such path at HEAD equals its content in a
 reviewed sha that is an ancestor of HEAD. The gate alone is not enough (2026-11-10: a gated fix deleted the phone's copy
 of a ride on any upload refusal). Their decisions live in the tested core (app/core),
-not in Swift, and `app/core/src/files_fuzz.rs` must keep passing.
+not in Swift or Kotlin, and `app/core/src/files_fuzz.rs` must keep passing.
 
 ## Before every commit
 
