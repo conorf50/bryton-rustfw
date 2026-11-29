@@ -4,9 +4,9 @@ package bryton.app
 
 import android.Manifest
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -38,8 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
-import java.io.File
 import uniffi.bryton_app_core.RideEntry
 
 class MainActivity : ComponentActivity() {
@@ -71,34 +69,49 @@ private fun RidesScreen(session: FileSession, start: () -> Unit) {
         if (have) start() else ask.launch(PERMISSIONS)
     }
 
-    Column(Modifier.safeDrawingPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Bryton S510", style = MaterialTheme.typography.headlineSmall)
-        val status = when {
-            denied -> "Bluetooth permission refused: allow Nearby devices in the app's settings."
-            !session.ready -> "Looking for the unit…"
-            session.phase == FileSession.Phase.Listing -> "Reading the unit's rides…"
-            session.phase == FileSession.Phase.Downloading -> "Downloading ${rideTitle(session.wanted ?: "")}…"
-            session.phase == FileSession.Phase.Writing -> "Sending the route…"
-            else -> "Connected"
-        }
-        Text(status)
-        session.message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        if (session.debug.isNotEmpty()) Text(session.debug, style = MaterialTheme.typography.bodySmall)
-        Transfer(session)
-        RoutePanel(session)
-        HorizontalDivider()
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Rides", style = MaterialTheme.typography.titleMedium)
-            Button(onClick = { session.refresh() }, enabled = session.ready && session.phase != FileSession.Phase.Listing) {
-                Text("Refresh")
+    LazyColumn(
+        Modifier.safeDrawingPadding().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item {
+            Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Bryton S510", style = MaterialTheme.typography.headlineSmall)
+                val status = when {
+                    denied -> "Bluetooth permission refused: allow Nearby devices in the app's settings."
+                    !session.ready -> "Looking for the unit…"
+                    session.phase == FileSession.Phase.Listing -> "Reading the unit's rides…"
+                    session.phase == FileSession.Phase.Routes -> "Reading the unit's routes…"
+                    session.phase == FileSession.Phase.Downloading -> "Downloading ${rideTitle(session.wanted ?: "")}…"
+                    session.phase == FileSession.Phase.Writing -> "Writing to the unit…"
+                    else -> "Connected"
+                }
+                Text(status)
+                session.message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (session.debug.isNotEmpty()) Text(session.debug, style = MaterialTheme.typography.bodySmall)
+                Transfer(session)
             }
         }
-        if (session.listed && session.rides.isEmpty()) Text("No rides on the unit.")
-        LazyColumn {
-            items(session.rides, key = { it.name }) { ride ->
-                RideRow(session, ride)
-                HorizontalDivider()
+        item {
+            HorizontalDivider()
+            PhoneRoutes(session)
+        }
+        item {
+            HorizontalDivider()
+            UnitRoutes(session)
+        }
+        item {
+            HorizontalDivider()
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Rides", style = MaterialTheme.typography.titleMedium)
+                Button(onClick = { session.refresh() }, enabled = session.ready && (session.phase == FileSession.Phase.Idle || session.phase == FileSession.Phase.Failed)) {
+                    Text("Refresh")
+                }
             }
+            if (session.listed && session.rides.isEmpty()) Text("No rides on the unit.")
+        }
+        items(session.rides, key = { it.name }) { ride ->
+            RideRow(session, ride)
+            HorizontalDivider()
         }
     }
 }
@@ -119,6 +132,11 @@ private fun Transfer(session: FileSession) {
 @Composable
 private fun RideRow(session: FileSession, ride: RideEntry) {
     val context = LocalContext.current
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val ok = session.store.export(context, ride.name, uri)
+        Toast.makeText(context, if (ok) "Ride saved." else "Could not save the ride there.", Toast.LENGTH_LONG).show()
+    }
     Row(
         Modifier.fillMaxWidth().padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -128,23 +146,14 @@ private fun RideRow(session: FileSession, ride: RideEntry) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(size(ride.size.toLong()))
             if (ride.name in session.saved) {
-                TextButton(onClick = { session.shareable(ride.name)?.let { share(context, it) } }) { Text("Share") }
+                // a damaged copy is read again from the unit instead (shareable)
+                TextButton(onClick = { if (session.shareable(ride.name) != null) pick.launch("${ride.name}.fit") }) { Text("Save") }
             } else {
                 val idle = session.phase == FileSession.Phase.Idle || session.phase == FileSession.Phase.Failed
                 TextButton(onClick = { session.download(ride) }, enabled = session.ready && idle) { Text("Download") }
             }
         }
     }
-}
-
-/** Hands a saved ride to another app (Strava, Files, mail) through the FileProvider of the manifest. */
-private fun share(context: Context, file: File) {
-    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-    val send = Intent(Intent.ACTION_SEND)
-        .setType("application/octet-stream")
-        .putExtra(Intent.EXTRA_STREAM, uri)
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    context.startActivity(Intent.createChooser(send, "Share ride"))
 }
 
 private fun size(bytes: Long) = if (bytes < 1024) "$bytes B" else "${bytes / 1024} KB"

@@ -1,6 +1,6 @@
-// The unit's rides (list, download) and the route send. All protocol logic is the Rust core's FileClient; this class
-// moves bytes between the transport and the core, keeps the timers and saves the ride. The Android twin of the iOS
-// RideBrowser.swift, without its workouts, calendar, profile and background sync.
+// The unit's rides (list, download) and courses (list, send, delete). All protocol logic is the Rust core's
+// FileClient; this class moves bytes between the transport and the core, keeps the timers and saves the ride. The
+// Android twin of the iOS RideBrowser.swift, without its workouts, calendar, profile and background sync.
 
 package bryton.app
 
@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import java.io.File
 import java.io.IOException
 import uniffi.bryton_app_core.FileClient
@@ -19,14 +20,15 @@ import uniffi.bryton_app_core.FileError
 import uniffi.bryton_app_core.FileEvent
 import uniffi.bryton_app_core.Progress
 import uniffi.bryton_app_core.RideEntry
-import uniffi.bryton_app_core.RouteView
+import uniffi.bryton_app_core.UnitFolder
 import uniffi.bryton_app_core.fitWhole
 import uniffi.bryton_app_core.rereadCopy
 
 class FileSession(app: Application) : AndroidViewModel(app) {
-    enum class Phase { Idle, Listing, Downloading, Writing, Failed }
+    enum class Phase { Idle, Listing, Routes, Downloading, Writing, Failed }
 
     val store = RideStore(app)
+    val routes = RouteStore(app).apply { reload(viewModelScope) }
 
     /** The unit's rides and the phone's (a ride deleted from the unit stays listed), newest first. */
     var rides by mutableStateOf(store.list())
@@ -53,6 +55,21 @@ class FileSession(app: Application) : AndroidViewModel(app) {
     /** How the last route send ended, in words, or "Sending…" while it runs. */
     var routeStatus by mutableStateOf<String?>(null)
         private set
+    /** The courses of the unit's last LIST_IN of `\Courses`. */
+    var unitRoutes by mutableStateOf<List<UnitRoute>>(emptyList())
+        private set
+    var routesListed by mutableStateOf(false)
+        private set
+    /** Why the unit's courses could not be listed. */
+    var routeListError by mutableStateOf<String?>(null)
+        private set
+    /** Why the last delete from the unit failed. */
+    var routeMessage by mutableStateOf<String?>(null)
+        private set
+    /** unitRoutes is the unit's list as it is: no send or delete since. */
+    private var routesFresh = false
+    /** The course being sent, for the ledger once the unit has it; null while a delete runs. */
+    private var routeSending: SentRoute? = null
 
     private val client = FileClient()
     private var transport: FileTransport? = null
@@ -83,7 +100,7 @@ class FileSession(app: Application) : AndroidViewModel(app) {
         main.postDelayed(tick, 1000)
     }
 
-    private fun busy() = phase == Phase.Listing || phase == Phase.Downloading || phase == Phase.Writing
+    private fun busy() = phase == Phase.Listing || phase == Phase.Routes || phase == Phase.Downloading || phase == Phase.Writing
 
     fun refresh() {
         val t = transport ?: return
@@ -137,33 +154,72 @@ class FileSession(app: Application) : AndroidViewModel(app) {
         phase = Phase.Idle
     }
 
-    /** Sends a route's FIT course to the unit's `\Courses`, under its name cut to what this link takes. */
-    fun sendRoute(v: RouteView) {
+    /** Sends phone route `r`'s FIT course to the unit's `\Courses` as `name`, cut to what this link takes. */
+    fun sendRoute(r: PhoneRoute, name: String) {
         val t = transport
         if (t == null || !ready || busy()) {
             routeStatus = "Not connected to the unit, or it is busy with another transfer. Try again in a moment."
             return
         }
-        val cmd = client.courseWriteCommand(v.name, v.fit, t.writeLength.toUInt(), now())
+        val fit = r.view.fit
+        val cmd = client.courseWriteCommand(name, fit, t.writeLength.toUInt(), now())
         if (cmd == null) {
             routeStatus = "The unit does not take this name (letters, digits, spaces, - and _), or the file is over 1 MB."
             return
         }
         message = null
         routeStatus = "Sending…"
-        progress = Progress(0u, v.fit.size.toUInt(), 0u)
+        routeSending = SentRoute(unitNameOf(name), fit.size.toUInt(), r.name)
+        progress = Progress(0u, fit.size.toUInt(), 0u)
+        phase = Phase.Writing
+        t.write(cmd)
+    }
+
+    /** The name the unit gives a course sent as `name` on this link (the core's cut: ASCII, so characters are bytes). */
+    fun unitNameOf(name: String) = name.take(routeNameMax).trimEnd()
+
+    /** Lists the unit's `\Courses` (LIST_IN of folder 2): names are not in it, only keys, sizes and checks. */
+    fun refreshRoutes() {
+        val t = transport ?: return
+        if (!ready || busy()) return
+        routeListError = null
+        phase = Phase.Routes
+        t.write(client.listInCommand(UnitFolder.COURSES, now()))
+    }
+
+    /** Removes a course of the last list from the unit, then lists again. The unit refuses the one it follows (BUSY). */
+    fun deleteRoute(u: UnitRoute) {
+        routeMessage = null
+        val t = transport
+        if (t == null || !ready || busy()) {
+            routeMessage = "The unit is busy with another transfer. Try again in a moment."
+            return
+        }
+        val cmd = if (routesFresh && u in unitRoutes) client.deleteCommand(u.key, now()) else null
+        if (cmd == null) {
+            routeMessage = "The unit's list changed. Look again."
+            refreshRoutes()
+            return
+        }
+        message = null
+        routeSending = null
         phase = Phase.Writing
         t.write(cmd)
     }
 
     private fun becameReady() {
         ready = true
-        if (phase == Phase.Downloading) resume() else if (!listed) refresh()
+        when {
+            phase == Phase.Downloading -> resume()
+            !listed -> refresh()
+            !routesFresh -> refreshRoutes()
+        }
     }
 
     private fun lost() {
         ready = false
         if (phase == Phase.Downloading) message = "Link lost, resuming…"
+        if (phase == Phase.Routes || phase == Phase.Listing) phase = Phase.Idle
         if (phase == Phase.Writing) endWrite("The link dropped. Look at the unit's COURSES before sending again.")
     }
 
@@ -180,7 +236,15 @@ class FileSession(app: Application) : AndroidViewModel(app) {
                 message = "No answer, resuming…"
                 resume()
             }
-            Phase.Listing -> refresh()
+            // back to Idle first: refresh and refreshRoutes start nothing while a list is under way
+            Phase.Listing -> {
+                phase = Phase.Idle
+                refresh()
+            }
+            Phase.Routes -> {
+                phase = Phase.Idle
+                refreshRoutes()
+            }
             Phase.Writing -> endWrite("The unit did not answer. Look at its COURSES before sending again.")
             else -> {}
         }
@@ -202,7 +266,7 @@ class FileSession(app: Application) : AndroidViewModel(app) {
         val readEvent = event is FileEvent.Progress || event is FileEvent.Partial || event is FileEvent.Finished
         if (wanted == null && readEvent) return
         when (event) {
-            FileEvent.Listed -> listedRides()
+            FileEvent.Listed -> if (phase == Phase.Routes) listedRoutes() else listedRides()
             FileEvent.Progress -> {
                 progress = client.progress()
                 message = null
@@ -213,12 +277,34 @@ class FileSession(app: Application) : AndroidViewModel(app) {
             }
             FileEvent.Finished -> finish()
             FileEvent.WriteReady -> writeDone()
-            FileEvent.Written -> if (phase == Phase.Writing) endWrite(null)
+            FileEvent.Written, FileEvent.Deleted -> if (phase == Phase.Writing) endWrite(null)
             FileEvent.Busy -> busyAnswer()
-            is FileEvent.Failed ->
-                if (phase == Phase.Writing) endWrite(routeText(event.error)) else fail(text(event.error))
+            is FileEvent.Failed -> when (phase) {
+                Phase.Writing -> endWrite(routeText(event.error, deleting = routeSending == null))
+                Phase.Routes -> routesRefused(
+                    if (event.error == FileError.BAD_REQUEST) "This unit's software does not list routes yet."
+                    else "The unit could not list its routes: ${text(event.error)}",
+                )
+                else -> fail(text(event.error))
+            }
             else -> {}
         }
+    }
+
+    private fun listedRoutes() {
+        val keys = client.filesIn(UnitFolder.COURSES)
+        val checks = client.filesInChecks(UnitFolder.COURSES)
+        unitRoutes = keys.zip(checks) { e, c -> UnitRoute(e.name, e.size, c) }
+        routesListed = true
+        routesFresh = true
+        routeListError = null
+        phase = Phase.Idle
+    }
+
+    /** A course list refused: the old list stays, the section says why. */
+    private fun routesRefused(why: String) {
+        routeListError = why
+        phase = Phase.Idle
     }
 
     private fun listedRides() {
@@ -227,10 +313,12 @@ class FileSession(app: Application) : AndroidViewModel(app) {
         rides = (unit + store.list().filter { it.name !in onUnit }).sortedByDescending { it.name }
         listed = true
         phase = Phase.Idle
+        refreshRoutes()
     }
 
     private fun busyAnswer() {
-        if (phase == Phase.Writing) return endWrite(routeText(FileError.BUSY))
+        if (phase == Phase.Writing) return endWrite(routeText(FileError.BUSY, deleting = routeSending == null))
+        if (phase == Phase.Routes) return routesRefused("The unit is riding or its card is lent to a computer: the list of routes comes later.")
         if (phase != Phase.Downloading) return fail(text(FileError.BUSY))
         busyRetries += 1
         if (busyRetries > 20) return fail("The unit is busy (riding or on USB). Try again later.")
@@ -252,10 +340,20 @@ class FileSession(app: Application) : AndroidViewModel(app) {
         phase = Phase.Idle
     }
 
+    /** A course sent or deleted: its own outcome, then the courses are listed again (after a drop, on becameReady). */
     private fun endWrite(error: String?) {
         phase = Phase.Idle
-        routeStatus = error ?: "Sent. The route is in the unit's COURSES."
+        val s = routeSending
+        if (s == null) {
+            routeMessage = error
+        } else {
+            routeStatus = error ?: "Sent. The route is in the unit's COURSES."
+            if (error == null) routes.remember(s)
+        }
+        routeSending = null
         if (error != null) client.abort() // late answers of the dropped write are ignored
+        routesFresh = false
+        refreshRoutes()
     }
 
     private fun fail(m: String) {
@@ -292,10 +390,18 @@ class FileSession(app: Application) : AndroidViewModel(app) {
             FileError.BUSY -> "The unit is riding or its card is lent to a computer. Try again later."
         }
 
-        fun routeText(e: FileError): String = when (e) {
-            FileError.FULL -> "The unit's course list is full (64). Delete a route on the unit first."
-            FileError.BAD_REQUEST -> "A route with that name is on the unit: rename or delete it there first."
-            FileError.BUSY -> "The unit is riding or its card is lent to a computer. Try again later."
+        fun routeText(e: FileError, deleting: Boolean): String = when (e) {
+            FileError.FULL -> "The unit's course list is full (64). Delete a route from the unit first."
+            FileError.BAD_REQUEST -> "A route with that name exists on the unit: rename or delete it first."
+            FileError.NOT_FOUND, FileError.MISMATCH ->
+                if (deleting) "That route is no longer on the unit. The list was refreshed." else text(e)
+            FileError.BUSY ->
+                if (deleting) {
+                    "The unit is following this route, or is riding, or its card is lent to a computer. Stop following it on the unit, then try again."
+                } else {
+                    "The unit is riding or its card is lent to a computer. Try again later."
+                }
+            FileError.READ_ONLY -> "This unit's software cannot receive routes from the phone yet."
             else -> text(e)
         }
     }

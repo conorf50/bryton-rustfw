@@ -1,10 +1,11 @@
 // The rides kept on the phone: filesDir/rides/<YYMMDDhhmmss>.fit, each the bytes the Rust core checked whole.
 // A ride here is never deleted or overwritten (AGENTS.md, never lose a ride): tools/lint.py allows only save()'s
-// writes and setAside()'s rename.
+// writes, setAside()'s rename and export()'s copy to a file the rider picked.
 
 package bryton.app
 
 import android.content.Context
+import android.net.Uri
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.Files
@@ -47,6 +48,11 @@ class RideStore(context: Context) {
         Files.move(src.toPath(), bad.toPath())
         return true
     }
+
+    /** Copies a kept ride into `uri`, a new file the rider made in the file picker; the ride here is only read. */
+    fun export(context: Context, name: String, uri: Uri): Boolean = runCatching {
+        context.contentResolver.openOutputStream(uri)?.use { out -> file(name).inputStream().use { it.copyTo(out) } }
+    }.getOrNull() != null
 
     private companion object {
         // the unit's `YYMMDDhhmmss`: also keeps a name from the radio from reaching outside the folder

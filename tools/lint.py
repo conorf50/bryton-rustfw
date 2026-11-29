@@ -252,6 +252,7 @@ def ruff(root):
 
 RIDE_FILE = "app/ios/App/RideBrowser.swift"
 KT_RIDE_FILE = "app/android/app/src/main/java/bryton/app/RideStore.kt"
+KT_ROUTE_FILE = "app/android/app/src/main/java/bryton/app/RouteStore.kt"
 # every removal, move or replacement of a file in app/ios, and every file write in app/android, is listed here with
 # its reason; any other is a hit.
 # Key: (file, first line of the call, stripped). An entry that matches nothing is a hit too.
@@ -270,13 +271,22 @@ ALLOW_FILES = {
         "save(): the ride's temp file, written whole and synced before the rename",
     (KT_RIDE_FILE, "Files.move(tmp.toPath(), dest.toPath())"):
         "save(): the rename into place, which refuses to replace a ride already kept",
+    (KT_ROUTE_FILE, "tmp.writeBytes(bytes)"):
+        "RouteStore.write(): a route's course or the sent / alias ledger (filesDir/routes), never a ride",
+    (KT_ROUTE_FILE, "Files.move(tmp.toPath(), f.toPath(), StandardCopyOption.ATOMIC_MOVE)"):
+        "RouteStore.write(): the rename over the old course or ledger, in filesDir/routes only",
+    (KT_ROUTE_FILE, "file(r.name).delete()"):
+        "RouteStore.remove(): a phone route the rider deletes (filesDir/routes), never a ride",
+    (KT_RIDE_FILE, "context.contentResolver.openOutputStream(uri)?.use { out -> file(name).inputStream().use { it.copyTo(out) } }"):
+        "export(): a copy into the new file the rider made in the file picker; the kept ride is only read",
     (KT_RIDE_FILE, "Files.move(src.toPath(), bad.toPath())"):
         "setAside(): a damaged copy kept as .fit.bad (to .bad.3), onto a free name only, which the move refuses to replace",
 }
 FILE_CALL = re.compile(r"\b(removeItem|trashItem|replaceItemAt|moveItem)\(|\.write\(to:")
 # app/android: every call that deletes, moves or writes a file (stricter than Swift's: any write is reviewed)
 KT_CALL = re.compile(
-    r"\.(delete|deleteRecursively|deleteOnExit|renameTo|writeBytes|writeText|appendBytes|appendText|outputStream)\(|"
+    r"\.(delete|deleteRecursively|deleteOnExit|renameTo|writeBytes|writeText|appendBytes|appendText|outputStream|"
+    r"openOutputStream)\(|"
     r"\bFiles\.(delete|deleteIfExists|move|copy|write|newOutputStream)\(|\b(FileOutputStream|RandomAccessFile)\(|"
     r"\bcontentResolver\.delete\(|\bdeleteDocument\("
 )
@@ -435,6 +445,7 @@ def selftest():
         (kt, "FileOutputStream(f).use { it.write(b) }"),
         (kt, "context.contentResolver.delete(uri, null, null)"),
         (KT_RIDE_FILE, "dest.delete()"),
+        (kt, "context.contentResolver.openOutputStream(uri, \"wt\")"),
         (KT_RIDE_FILE, "    FileOutputStream(dest).use { out ->"),
     ]
     for name, text in kt_fail:
