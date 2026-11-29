@@ -128,7 +128,7 @@ private fun RideRow(session: FileSession, ride: RideEntry) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(size(ride.size.toLong()))
             if (ride.name in session.saved) {
-                TextButton(onClick = { share(context, session.store.file(ride.name)) }) { Text("Share") }
+                TextButton(onClick = { session.shareable(ride.name)?.let { share(context, it) } }) { Text("Share") }
             } else {
                 val idle = session.phase == FileSession.Phase.Idle || session.phase == FileSession.Phase.Failed
                 TextButton(onClick = { session.download(ride) }, enabled = session.ready && idle) { Text("Download") }

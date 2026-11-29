@@ -1,5 +1,6 @@
 // The rides kept on the phone: filesDir/rides/<YYMMDDhhmmss>.fit, each the bytes the Rust core checked whole.
-// A ride here is never deleted or overwritten (AGENTS.md, never lose a ride): tools/lint.py allows only save()'s writes.
+// A ride here is never deleted or overwritten (AGENTS.md, never lose a ride): tools/lint.py allows only save()'s
+// writes and setAside()'s rename.
 
 package bryton.app
 
@@ -33,6 +34,18 @@ class RideStore(context: Context) {
         }
         Files.move(tmp.toPath(), dest.toPath())
         return dest
+    }
+
+    /**
+     * Sets a damaged copy aside under the first free `.fit.bad`, `.fit.bad.2`, `.fit.bad.3`, so it can be read
+     * again from the unit. False when all three exist: nothing is overwritten and the copy stays where it is.
+     */
+    fun setAside(name: String): Boolean {
+        val src = file(name)
+        val bad = listOf("bad", "bad.2", "bad.3").map { File(dir, "$name.fit.$it") }.firstOrNull { !it.exists() }
+        if (!src.exists() || bad == null) return false
+        Files.move(src.toPath(), bad.toPath())
+        return true
     }
 
     private companion object {

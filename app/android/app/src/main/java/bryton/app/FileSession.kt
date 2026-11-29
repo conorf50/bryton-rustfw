@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
+import java.io.File
 import java.io.IOException
 import uniffi.bryton_app_core.FileClient
 import uniffi.bryton_app_core.FileError
@@ -19,6 +20,8 @@ import uniffi.bryton_app_core.FileEvent
 import uniffi.bryton_app_core.Progress
 import uniffi.bryton_app_core.RideEntry
 import uniffi.bryton_app_core.RouteView
+import uniffi.bryton_app_core.fitWhole
+import uniffi.bryton_app_core.rereadCopy
 
 class FileSession(app: Application) : AndroidViewModel(app) {
     enum class Phase { Idle, Listing, Downloading, Writing, Failed }
@@ -101,6 +104,30 @@ class FileSession(app: Application) : AndroidViewModel(app) {
         progress = Progress(0u, r.size, 0u)
         phase = Phase.Downloading
         t.write(cmd)
+    }
+
+    /** The phone's copy of a ride if it is whole; a damaged one is set aside and read again when the unit has it. */
+    fun shareable(name: String): File? {
+        val copy = store.file(name)
+        if (runCatching { fitWhole(copy.readBytes()) }.getOrDefault(false)) return copy
+        val entry = client.entries().firstOrNull { it.name == name }
+        if (entry == null || !rereadCopy(copyWhole = false, unitLists = true, linkReady = ready)) {
+            message = "The phone's copy of this ride is damaged. Connect to the unit to read it again."
+            return null
+        }
+        val asideOk = try {
+            store.setAside(name)
+        } catch (e: IOException) {
+            false
+        }
+        if (!asideOk) {
+            message = "The phone's copy of this ride is damaged, and three damaged copies are already set aside."
+            return null
+        }
+        saved = saved - name
+        download(entry)
+        message = "The phone's copy was damaged: reading it again from the unit."
+        return null
     }
 
     fun cancel() {

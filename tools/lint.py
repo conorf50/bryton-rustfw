@@ -270,6 +270,8 @@ ALLOW_FILES = {
         "save(): the ride's temp file, written whole and synced before the rename",
     (KT_RIDE_FILE, "Files.move(tmp.toPath(), dest.toPath())"):
         "save(): the rename into place, which refuses to replace a ride already kept",
+    (KT_RIDE_FILE, "Files.move(src.toPath(), bad.toPath())"):
+        "setAside(): a damaged copy kept as .fit.bad (to .bad.3), onto a free name only, which the move refuses to replace",
 }
 FILE_CALL = re.compile(r"\b(removeItem|trashItem|replaceItemAt|moveItem)\(|\.write\(to:")
 # app/android: every call that deletes, moves or writes a file (stricter than Swift's: any write is reviewed)
@@ -441,6 +443,7 @@ def selftest():
     kt_pass = [
         (KT_RIDE_FILE, "        FileOutputStream(tmp).use { out ->\n            out.write(bytes)\n        }"),
         (KT_RIDE_FILE, "Files.move(tmp.toPath(), dest.toPath())"),
+        (KT_RIDE_FILE, "        Files.move(src.toPath(), bad.toPath())"),
         (kt, "val bytes = context.contentResolver.openInputStream(uri)?.use { it.readNBytes(MAX) }"),
         (kt, "// a ride is never deleted(here)"),
     ]

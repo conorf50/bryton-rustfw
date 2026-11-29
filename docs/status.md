@@ -100,10 +100,14 @@ On the unit:
 2. Phone app or nRF Connect bonded, no ride: connect, request MTU 247 (iOS asks by itself; nRF Connect has a button), read the MTU back. Seen 2026-11-07: iOS negotiated MTU 247.
 3. Enable Data, READ a ride (`02 seq 00 00 00 00 <name>`), time it and compute KB/s (target 40 to 80; the simulator says 45), compare the bytes with the file read through USB. Seen 2026-11-07: a 468,042-byte ride came out byte-identical to the USB copy (`dev.py drive` + `cmp`); speed below.
 4. The phone's connection interval during the READ (nRF Connect shows 15 to 30 ms) and back to what the phone had set after the END, a Cancel, a cut link, with the 1M PHY (the unit remembers the connect event's and the last update's parameters; none known: it sends nothing).
-5. Media keys, a notification banner and a call still work during and after a transfer.
+5. Media keys, a notification banner and a call still work during and after a transfer. **Failed 2026-11-29**
+   (ride build `FAST_LINK=1 EMMC_WRITE=1` on 623c6e99, Android app, Samsung on Android 17): the unit shows the
+   media keys as not enabled. Not looked into yet; banner and call not tried.
 6. A trainer connected at the same time keeps its readings and its control through a READ.
 7. An hour with the link up and no ride: the radio chip makes no silence (the suspect of 2026-11-01 was never shown).
-8. Only then one ride with the owner on a build with `FAST_LINK=1 EMMC_WRITE=1`.
+8. Only then one ride with the owner on a build with `FAST_LINK=1 EMMC_WRITE=1`. That build is installed since
+   2026-11-29 (623c6e99): the PHONE menu shows FAST LINK on, the Android app negotiated MTU 247 and sent a course
+   with its full name.
 9. Read `full <n> turns <n>` in `dev.py info` after a READ on the build of main 7bd424c5 or later: `full` high means raise `nrf::FAST_QUEUE` to 8 (the FAST LINK row vanishing means the chip refused it) or the phone is the limit (its interval); `full` near 0 and still slow means the loop or the UART (about 3.1 ms a notification caps it near 78 KB/s).
 
 Details:
@@ -1307,9 +1311,8 @@ Fully seen; kept here for the numbers. The partly seen ones stay in their area a
 4. Everything under 'Not yet seen on the unit', on the unit, as the owner rides it.
 5. D-cache on for the SDRAM (hw.rs PanelDma cache contract), the next drawing gain.
 6. **Course names from the phone** (Android app, 2026-11-29):
-   - **Full 20 characters:** the ride build (`EMMC_WRITE=1`) leaves the fast link off (main.rs `FAST_LINK`), so the
-     MTU is 23 and WRITE_BEGIN takes 8 characters (filesvc.rs, Courses). It comes with step 8 of the BLE checklist
-     above (`FAST_LINK=1 EMMC_WRITE=1` after the owner's ride test), not with an app change.
+   - ~~**Full 20 characters**~~: done 2026-11-29 with the `FAST_LINK=1 EMMC_WRITE=1` ride build (MTU 247); the
+     default ride build still gives MTU 23 and 8 characters.
    - **Non-ASCII names (`öäå`):** today the core folds them (`route.rs` `route_name`: "Göteborg" is "Goteborg").
      Taking them needs `filesvc::CourseName` to accept UTF-8 (the 20 counted in characters, the write's room in
      bytes), the FAT writer's long names in UTF-16 (now ASCII only, fat/write.rs `valid_name`), the COURSES menu's
