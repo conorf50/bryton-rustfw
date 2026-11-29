@@ -33,6 +33,9 @@ pub trait LoopBoard: Board {
     fn vbus(&mut self) -> bool;
     /// Starts USB: the link, or None if it did not come up.
     fn usb_start(&mut self) -> Option<Self::Link>;
+    /// USB off, the link dropped first (usb.rs `stop`: as `power_down`, PA2 left as it is); nothing brings it back but
+    /// a reset.
+    fn usb_stop(&mut self);
     /// System reset (never returns on the unit).
     fn reset(&mut self);
     /// Runs the image the dev link staged, `size` bytes, after quieting the wake lines an older image's sleep does not
@@ -57,6 +60,8 @@ pub trait LoopBoard: Board {
     fn idle_stop(&mut self, ms: u32, ride: bool) -> (u32, u32);
     /// The ride's Stop is built in (main.rs `POWER_STEPS` bit 6), for `info`.
     const RIDE_STOP_BUILT: bool;
+    /// main.rs `POWER_STEPS` (the build's sleep steps), for `info`.
+    const POWER_STEPS: u32;
     /// Drops what the Nordic chip sent (nobody reads it).
     fn nrf_flush(&mut self);
     /// The key lines end WFI (`keys`) or not, and the Nordic chip's bytes (`bytes`).
@@ -177,6 +182,15 @@ impl<L: UsbLink> MainLoop<L> {
                 b.reset();
                 return 0;
             }
+            // unplugged during a ride or its save: USB powered down now (a reset would cost the ride's checkpoint
+            // gap), not at the ride's end; a plug-in again gets no USB until that reset (its buffers are once-cells)
+            // (once: a start that failed powered USB up too)
+            Cable::Stop => {
+                (self.link, self.recover, self.seen_up) = (None, None, false);
+                b.usb_stop();
+                app.usb_gone(b);
+            }
+            Cable::Later => app.notice("USB AFTER THE RIDE"),
             Cable::Keep => {}
         }
         // Sleep until the next pass, waking for USB activity. App work waits for the end of the sleep: it may sleep
@@ -266,7 +280,8 @@ impl<L: UsbLink> MainLoop<L> {
                     if let Some(l) = &mut self.link {
                         before_poll = b.timer_elapsed_us(slice);
                         before_cycles = b.cycles();
-                        match l.poll(&mut self.session, app, b, self.policy.stats()) {
+                        let stats = Stats { power_steps: B::POWER_STEPS, ..self.policy.stats() };
+                        match l.poll(&mut self.session, app, b, stats) {
                             Effect::Key(p) => press = Some(p),
                             Effect::Reset => {
                                 l.linger(50);

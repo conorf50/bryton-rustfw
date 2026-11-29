@@ -59,19 +59,20 @@ This is a battery device: every cycle the CPU is awake costs ride time.
   - no heap;
   - no dependencies without a measured need;
   - tables over code (the panel init is data);
-  - watch the image size `tools/pack.py` prints: about <!-- n:image -->822 KB<!-- /n --> (stock's is over 3 MB). Size costs little here
+  - watch the image size `tools/pack.py` prints: about <!-- n:image -->841 KB<!-- /n --> (stock's is over 3 MB). Size costs little here
     (the image runs from 64 MB of SDRAM): a jump that nothing explains is what to look for (a font costs nothing
     until something draws with it: the linker drops it).
 - **Memory:** the stack is DTCM (about 123 KB; a canary word above .bss, checked every pass, resets the unit when an
   overflow reaches it: lib app/main_loop.rs `stack_ok`); the app itself lives in AXI SRAM (a static cell, link.x `.axibss`),
   since as a local it overflowed the stack when a workout opened (2026-10-24). `tools/stack_check.py` (check.sh) fails
   when a function's frame passes its budget: keep big buffers in their own non-inlined function, never in main's. AXI
-  SRAM (512 KB) holds the app, the courses, the scan's cache and the road ahead (about <!-- n:axi_free -->23 KB<!-- /n --> left; link.x
+  SRAM (512 KB) holds the app, the courses, the scan's cache and the road ahead (about <!-- n:axi_free -->21 KB<!-- /n --> left; link.x
   says what is where); a static there must start as all zeros (an `Option` of a reference or a struct with a bool niche
   does not) or it lands in `.data`, in DTCM. The map's SDRAM (link.x MAP) holds the basemap, then the 96 KB the road
   ahead inflates tiles into.
 - **USB costs power** (VOS1, the PHY, the core), so it runs only while a cable is in: started when PC13 goes
-  high, and unplugging resets the unit, which brings it up without USB.
+  high, and unplugging resets the unit, which brings it up without USB (during a ride: USB powered down, the reset
+  after it).
 - **Measure before and after** a change that could cost: image size, and on the unit, time awake per loop
   (DWT cycle counter). Write the number in the commit message.
 - **Next steps down in power, in order of gain:**
@@ -113,7 +114,8 @@ The point of this project is a firmware in safe Rust.
   - Raw pointers appear only in hw.rs.
 - **Panics:** no `unwrap` / indexing that can fail on the firmware path, unless it is provably in range. A panic
   marks the fault and resets the unit (hw.rs `default_handler`), so a ride resumes from its checkpoint. The unit
-  parks after 3 resets in a row without a minute of running. Since 2026-10-31 the release image has no panic site, and the gate (`tools/panics.py --max 0`) keeps it so.
+  parks after 3 resets in a row without a minute of running; from 2 in a row a ride open is kept on the card, not
+  resumed (the resume may be what faults), and a restart out of the park gives three fresh tries (lib.rs `begin`). Since 2026-10-31 the release image has no panic site, and the gate (`tools/panics.py --max 0`) keeps it so.
 
 ## Layout: logic in the library, transport in the board
 
@@ -195,7 +197,7 @@ seconds, and the run ends with all of them and a total:
   tests wrote: `fsck_msdos -n` / `fsck.vfat -n` (an independent FAT checker) on the volumes in `target/fat/*.img` (`*_lost.img`: a cut that leaves a lost chain on purpose, orphan clusters allowed and nothing else),
   `tools/fit_check.py` on the test rides when fitdecode and garmin-fit-sdk are installed (`FIT_PYTHON` may name a venv's
   Python; on main or `--full` they and the fsck tool are required) and `tools/walk.py selftest`;
-- **lane P, the Python self-tests:** `lint.py`, `numbers.py`, `dev.py`, `sync.py`, `assist.py`, `segments.py`,
+- **lane P, the Python self-tests:** `lint.py`, `numbers.py`, `dev.py`, `pack.py`, `sync.py`, `assist.py`, `segments.py`,
   `s810_probe.py`, `route_pack.py`, `ign_pack.py`, `review.py`, `map_pack.py`, `iaprecover.py`, `fetch_firmware.py`,
   `datasheets.py` and `theme.py selftest`, and
   `tools/font.py` regenerating `src/ui/fonts.rs` into a temporary file with `cmp` failing on a diff (skipped without PIL);

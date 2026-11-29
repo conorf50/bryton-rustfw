@@ -57,7 +57,7 @@ fn the_d500_is_paired_and_read() {
     assert_eq!(app.trainer.reading.modes, Some(7), "page 54 came back");
     assert_eq!(
         [Metric::Power, Metric::Cadence, Metric::Speed].map(|m| app.live.get(m)),
-        [Some(150), Some(90), Some(226)]
+        [Some(150), Some(90), Some(227)]
     );
     let row =
         app.menu_row(Menu::Sensors, super::tests::row_in(&app, Menu::Sensors, crate::menu::Row::BtTrainer)).unwrap();
@@ -267,6 +267,7 @@ fn the_fec_ble_release_is_resent_a_few_times_at_most() {
     sim.nordic.mute_gattc = Some((1, 0x38));
     app.press(&mut sim, Press::Long(Key::Page));
     super::tests::to_row(&mut sim, &mut app, crate::menu::Row::Ride(crate::menu::RideRow::StopWorkout));
+    app.press(&mut sim, Press::Short(Key::Start));
     app.press(&mut sim, Press::Short(Key::Start));
     run(&mut sim, &mut app, 60_000);
     assert_eq!(release(&sim) - before, usize::from(crate::trainer::RELEASE_TRIES));

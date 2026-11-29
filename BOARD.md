@@ -215,7 +215,7 @@ Every pin this firmware uses, from the MCU's side (arrows: signal direction). Se
 |---|---|---|
 | PA0 | power button, standby wake-up WKUP1 (rising); must be a GPIO input | 9 |
 | PA1 | key 0x01 back / power, active low (also low while the power button is pressed) | 5 |
-| PA2 | output, high (seen on the unit 2026-11-02, untouched here); purpose unknown. Stock sets it high at board init (with the battery ADC's set-up) and low only when it boots into USB mass storage; never at switch-off or in its stop mode. A candidate rail enable (not the radio's as far as stock shows): not driven here. Driven low on 2026-11-02: the USB dev link dropped after a few seconds, nothing else seen (inferred: the USB HS PHY's ULPI enable or supply); standby current still owed | 11 |
+| PA2 | output, high (seen on the unit 2026-11-02, untouched here); purpose unknown. Stock sets it high at board init (with the battery ADC's set-up) and low only when it boots into USB mass storage; never at switch-off or in its stop mode. A candidate rail enable (not the radio's as far as stock shows): not driven here. Driven low on 2026-11-02: the USB dev link dropped after a few seconds, nothing else seen (inferred: the USB HS PHY's ULPI enable or supply); standby current still owed. A cable pulled during a ride leaves it high (usb.rs `stop`): it may feed the battery's reading | 11 |
 | PA3 PA5 | USB ULPI D0, CK (AF10) | 7 |
 | PA6 | Nordic chip reset, low = reset | 11 |
 | PA7 | USB ULPI PHY's RESETB, high = running (inferred from the USB3320's pins) | 7 |
@@ -438,6 +438,20 @@ Every pin this firmware uses, from the MCU's side (arrows: signal direction). Se
   stock"). This firmware keeps the paired heart-rate strap in register 5 (0x58004064). Writes
   need PWR_CR1.DBP, which reads set after the bootloader (seen on the unit); a write kept its value through a
   system reset (seen), and should through standby (backup domain, RM0399; to see).
+- **After a backup domain loss** (a cell run flat; main.rs `rtc_start`, called by lib.rs `begin` when `rtc_running`
+  is false; not yet seen on the unit, nor whether a drain resets the domain at all): RCC_BDCR (0x58024470,
+  stm32h747xx.h `RCC_TypeDef` offset 0x70) back to 0, so LSE off (LSEON bit 0, LSERDY bit 1), no RTC clock (RTCSEL
+  bits 8..9, 01 = LSE, write-once until a domain reset: BDRST bit 16) and RTCEN (bit 15) clear; the calendar at
+  2000-01-01 00:00:00 and the bootloader starts none of it. The firmware sets LSEON, waits for LSERDY at most 5 s
+  (STM32CubeH7 `LSE_STARTUP_TIMEOUT`), selects the LSE if nothing is, sets RTCEN, then in INIT writes RTC_PRER
+  (0x58004010: PREDIV_S bits 0..14 first, then PREDIV_A bits 16..22, as stm32h7xx_hal_rtc.c `HAL_RTC_Init`) to
+  1023 / 31 as stock. Before LSEON, an LSE that was off gets LSEDRV (bits 3..4) = 0b11, the highest drive, as stock
+  (it cannot change while LSEON is set on rev. B and later: stm32h7xx_hal_rcc.h `__HAL_RCC_LSEDRIVE_CONFIG`). No LSE:
+  the app says CLOCK NOT RUNNING.
+- **Read on the unit** (2026-11-11, `tools/dev.py peek`, running this firmware, the domain as stock left it): RCC_BDCR
+  = 0x0000811b (LSEON 1, LSERDY 1, LSEDRV 0b11 the highest drive, RTCSEL 01 = LSE, RTCEN 1), RTC_PRER = 0x001f03ff
+  (PREDIV_A 31, PREDIV_S 1023), RCC_CR = 0x0303f1a5 (HSECSSON, bit 19, clear: the HSE clock security system is off).
+
 - **Wake-up timer** (the Stop benches, main.rs `wakeup_timer`; **seen on the unit 2026-11-03**: WUTF set after 99
   and 1000 ms sleeps of 100 and 1000 asked): RTC_WUTR (0x58004014)
   counts RTCCLK / 16 (RTC_CR WUCKSEL 000), 2048 Hz from the LSE, so up to 32 s; RTC_CR WUTE bit 10, WUTIE bit 14; RTC_ISR
@@ -868,7 +882,10 @@ From stock (Ghidra: `Batt_AdcInit` 0xd01fac58, `Batt_ReadVbat` 0xd01fadb8, `Batt
   90: 4060 4067 4074 4084 4092 4101 4111 4120 4130 4140
 ```
   This firmware's percent is this table's (drivers/battery.rs `percent`; `tenths` interpolates between the steps).
-  Below 3.3 V three readings in a row (10 s apart) on battery, the firmware switches off, as stock does at 0 %.
+  Below 3.3 V three readings in a row (10 s apart) on battery, the firmware switches off (drivers/battery.rs
+  `EMPTY_MV`): lower than stock's 0 %, which is below 3450 mV; the voltage stock itself switches off at is not traced.
+  No reading (`adc_init` or a conversion timed out) means no switch-off: the app runs `adc_init` again at each of
+  the first three misses, then once a minute, and says BATTERY UNKNOWN when the third reading still has none.
 - **Charging:** PG14 is the charge enable, active low. The bootloader leaves it an output, low: **charging is on
   whenever USB power is present** (seen: MODER output, ODR bit 14 = 0). Stock switches it with a temperature
   window from the barometer: charge only if 0 < T < 50 C (5 < T after "too cold", T < 45 after "too hot"). This

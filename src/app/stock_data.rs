@@ -137,6 +137,7 @@ impl App {
     /// on a new day, and written once the scan has changed it, only between rides, in the same time a pass.
     #[inline(never)]
     pub(crate) fn step_stock(&mut self, b: &mut impl Board) {
+        self.laps_step();
         self.stock.load(&mut emmc::Volume(&mut self.emmc, b), self.date);
         self.stock.new_day(self.date);
         // read once by itself, a while after start-up and not during a ride, for the totals on the overview
@@ -189,6 +190,12 @@ impl App {
         if self.card_writable { b"yes" } else { b"no" }
     }
 
+    /// Samples and RR intervals the recorders dropped (a slow card), for the dev link's `info`; read only.
+    pub(crate) fn rec_dropped(&self) -> (u32, u32) {
+        let (c, f) = (&self.rec.clean, &self.rec.full);
+        (c.dropped.saturating_add(f.dropped), c.beats_dropped.saturating_add(f.beats_dropped))
+    }
+
     /// The ride's state for the dev link's `info`: a finished ride still being saved is "ending".
     pub(crate) fn ride_word(&self) -> &'static [u8] {
         match self.ride.state() {
@@ -215,12 +222,17 @@ impl App {
         if !self.past.reading() {
             return;
         }
-        if !matches!(self.screen, Screen::Menu(Menu::History | Menu::Storage, _)) {
+        if !matches!(self.screen, Screen::Menu(Menu::History | Menu::Storage, _) | Screen::Summary) {
             return self.past.stop();
         }
         match self.past.step(&mut emmc::Volume(&mut self.emmc, b), Self::SCAN_IDLE) {
             Some(Ok(())) => {
-                self.open(Screen::Past);
+                if self.screen == Screen::Summary {
+                    // the ride just ended asked for its laps: the list, and Back returns to the card
+                    self.open(Screen::Laps(0));
+                } else {
+                    self.open(Screen::Past);
+                }
                 self.show(b);
                 // the read is done: its banner would stay over the ride's date
                 if self.notes.ms.is_some() && self.notes.text.as_str() == "READING RIDE" {
@@ -246,7 +258,7 @@ impl App {
     /// power curve without it at once; back to the list. Never while a ride runs or waits to be saved or resumed.
     pub(crate) fn delete_past(&mut self, b: &mut impl Board) {
         if !self.ride_settled() {
-            return self.notice("NOT DURING A RIDE");
+            return self.notice("NOT DURING A RIDE\nTRY AFTER THE RIDE");
         }
         if !self.card_writable || self.emmc.lent() {
             return self.notice("CARD BUSY");

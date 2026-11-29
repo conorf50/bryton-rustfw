@@ -48,8 +48,10 @@ impl Notices {
         }
         let up = self.ms.is_some().then_some((self.text, self.kind));
         let (show, wait) = match up {
-            // a notice of what a key did replaces a lap summary (dropped, not queued)
-            Some(up) if up.1 == Banner::Summary && kind == Banner::Info => ((l, kind), None),
+            // a notice of what a key did replaces a lap summary (dropped, not queued), and so does any other notice
+            Some(up) if up.1 == Banner::Summary && matches!(kind, Banner::Info | Banner::Key) => ((l, kind), None),
+            // the key's answer must not wait 4 s behind AUTO PAUSED, a state the page already shows
+            Some(up) if up.1 == Banner::Auto && kind == Banner::Key => ((l, kind), None),
             Some(up) if up.1 > kind => (up, Some((l, kind))),
             Some(up) if up.1 < kind && !(up.1.is_cue() && kind.is_cue()) => ((l, kind), Some(up)),
             _ => ((l, kind), None),
@@ -132,6 +134,9 @@ pub(crate) struct Gps {
     pub(crate) pvt: Option<gnss::Pvt>,
     /// Since the last fix, ms.
     pub(crate) pvt_ms: u32,
+    /// The last speed taken (mm/s) and its age (ms): what the next fix's speed is checked against
+    /// ([`gnss::Pvt::speed_x10`]).
+    pub(crate) ok_speed: Option<(u32, u32)>,
     /// Since the app's first step: the receiver is powered at [`GNSS_ON_MS`], its configuration and aiding sent
     /// once from [`GNSS_CONFIG_MS`].
     pub(crate) ms: u32,
@@ -168,6 +173,8 @@ pub(crate) struct Gps {
     pub(crate) answers: [u16; 4],
     /// The one retry of a refused configuration is spent (until the receiver is switched on again).
     pub(crate) retried: bool,
+    /// A clock lost with the backup domain was set from a fix this boot, or tried ([`App::learn_aid`]: one try).
+    pub(crate) clock_tried: bool,
     /// Whether the screen shown holds a map, with the screen and MORE page it was worked out for (a page's boxes
     /// are built to find out: once per screen, not each pass).
     pub(crate) map_on: Option<(MapKey, bool)>,
@@ -183,6 +190,7 @@ impl Gps {
             parser: gnss::Parser::new(),
             pvt: None,
             pvt_ms: 0,
+            ok_speed: None,
             ms: 0,
             sent: 0,
             reconfig: false,
@@ -200,6 +208,7 @@ impl Gps {
             slept: false,
             answers: [0; 4],
             retried: false,
+            clock_tried: false,
             map_on: None,
         }
     }
@@ -243,6 +252,8 @@ pub(crate) struct Radio {
     pub(crate) misses: [u8; Kind::ALL.len()],
     /// Channels that sent data while searching: ask the chip which sensor it found.
     pub(crate) ask: u8,
+    /// The device a search heard, until the rider confirms it on the sensor's row (nothing of it is used before).
+    pub(crate) found: [Option<nrf::SensorId>; Kind::ALL.len()],
     /// The sensors heard in the NEARBY search.
     pub(crate) nearby: nrf::Nearby,
     /// The NEARBY search is running.
@@ -288,6 +299,7 @@ impl Radio {
             lost: 0,
             heard: 0,
             broadcasts: [0; Kind::ALL.len()],
+            found: [None; Kind::ALL.len()],
         }
     }
 
@@ -318,8 +330,8 @@ impl Radio {
         (lost, back)
     }
 
-    /// A ride starts: the channels resting search again at the next pass, from the first rest (a strap put on just
-    /// before Start is found at once, not after a long rest).
+    /// A ride starts or resumes: the channels resting search again at the next pass, from the first rest (a strap put
+    /// on just before Start is found at once, not after a long rest; a power meter out of range during a pause, too).
     pub(crate) fn wake_rested(&mut self) {
         for (r, m) in self.resting_ms.iter_mut().zip(&mut self.misses) {
             if *r != u32::MAX {
@@ -409,6 +421,8 @@ pub(crate) struct Plan {
     pub(crate) done_key: Option<u32>,
     /// The next-step strip as drawn in the status strip's place ([`App::update_strip`]); None: the status strip.
     pub(crate) top: Option<super::workouts::Ahead>,
+    /// A failed calendar read is tried again from this `gps.ms`.
+    pub(crate) retry_ms: u32,
 }
 
 impl Plan {
@@ -427,6 +441,7 @@ impl Plan {
             done: 0,
             done_key: None,
             top: None,
+            retry_ms: 0,
         }
     }
 
@@ -450,6 +465,8 @@ pub(crate) struct RampState {
     pub(crate) result: Option<ramp::Outcome>,
     /// The result screen is due (shown at the next pass).
     pub(crate) show: bool,
+    /// An APPLY made during the ride: the FTP to set once the ride is over (the ride's TSS and zone times keep one FTP).
+    pub(crate) held: Option<u16>,
 }
 
 /// The ride recorders and what goes with the ride being recorded (app/riding.rs, storage/recorder/mod.rs).
@@ -472,6 +489,8 @@ pub(crate) struct Recording {
     pub(crate) model: Option<(u16, u16, bool)>,
     /// Both copies' card errors as [`App::step_recorder`] last saw them.
     pub(crate) errors_seen: u32,
+    /// Whether AUTO PAUSED was said and RESUMED not yet, and the seconds in a row the ride has differed from that.
+    pub(crate) auto_said: (bool, u8),
 }
 
 impl Recording {
@@ -482,6 +501,7 @@ impl Recording {
             resume_pending: false,
             full: recorder::Recorder::of(recorder::Kind::Full),
             full_pending: false,
+            auto_said: (false, 0),
             lag_s: 0,
             counted_s: rtc_s,
             model: None,
@@ -524,6 +544,9 @@ pub(crate) struct Saver {
     pub(crate) usb_snapped: bool,
     /// BATTERY SAVER AUTO's state as the rider was last told.
     pub(crate) saver_said: bool,
+    /// Battery polls in a row with no reading (BATTERY UNKNOWN said at the third; the ADC brought up again), back to 3
+    /// at each retry after the third ([`App::poll_battery`]).
+    pub(crate) adc_misses: u8,
 }
 
 impl Saver {
@@ -535,6 +558,7 @@ impl Saver {
             saver_auto: false,
             usb_snapped: false,
             saver_said: false,
+            adc_misses: 0,
         }
     }
 }
@@ -569,6 +593,8 @@ impl Quick {
 pub(crate) struct MenuInput {
     /// The selected menu row's number is being changed (Lap up, Page down, Start or Back to leave).
     pub(crate) editing: bool,
+    /// MAX HR when its editing began: leaving it unchanged keeps "from age" ([`App::setting_edited`]).
+    pub(crate) max_hr_start: u16,
     /// The selected menu row was chosen (by a key or a tap) since the menu opened: a tap on it acts. A tap on another
     /// row, or on the row a menu opens on, only selects it (one stray touch never acts).
     pub(crate) chosen: bool,
@@ -594,6 +620,7 @@ impl MenuInput {
     pub(crate) fn new() -> Self {
         MenuInput {
             editing: false,
+            max_hr_start: 0,
             chosen: false,
             confirm: None,
             give_up_step: 0,
@@ -648,6 +675,54 @@ mod tests {
         n.ms = None;
         n.show_waiting();
         assert_eq!(n.ms, Some(0), "the one that waited comes up");
+    }
+
+    #[test]
+    fn a_limit_alert_and_a_workout_step_in_one_second_both_show() {
+        for first_step in [true, false] {
+            let mut n = Notices::new();
+            let (step, alert) = (("STEP 2", Banner::Ride), ("POWER HIGH", Banner::Warn));
+            for (t, k) in if first_step { [step, alert] } else { [alert, step] } {
+                n.say(t, k);
+            }
+            assert_eq!(n.text.as_str(), "POWER HIGH", "the alert is up");
+            n.ms = None;
+            n.show_waiting();
+            assert_eq!(n.text.as_str(), "STEP 2", "and the step after it");
+        }
+    }
+
+    #[test]
+    fn another_notice_does_not_drop_auto_paused() {
+        let mut n = Notices::new();
+        n.say("AUTO PAUSED", Banner::Auto);
+        n.say("NO GPS FIX", Banner::Info);
+        assert_eq!(n.text.as_str(), "AUTO PAUSED", "it stays");
+        n.ms = None;
+        n.show_waiting();
+        assert_eq!(n.text.as_str(), "NO GPS FIX", "the notice comes after it");
+    }
+
+    #[test]
+    fn a_key_notice_replaces_auto_paused() {
+        let mut n = Notices::new();
+        n.say("AUTO PAUSED", Banner::Auto);
+        n.say("LAP", Banner::Key);
+        assert_eq!(n.text.as_str(), "LAP", "the key's answer shows at once");
+        n.ms = None;
+        n.show_waiting();
+        assert_eq!(n.text.as_str(), "LAP", "and AUTO PAUSED does not come back");
+    }
+
+    #[test]
+    fn auto_paused_waits_behind_a_lap_summary() {
+        let mut n = Notices::new();
+        n.say("LAP 1", Banner::Summary);
+        n.say("AUTO PAUSED", Banner::Auto);
+        assert_eq!(n.text.as_str(), "LAP 1", "the summary stays");
+        n.ms = None;
+        n.show_waiting();
+        assert_eq!(n.text.as_str(), "AUTO PAUSED");
     }
 
     #[test]

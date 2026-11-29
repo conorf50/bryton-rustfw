@@ -232,6 +232,52 @@ fn read_a_ride_whole_and_report_the_speed() {
     assert!((250..=400).contains(&rate), "{rate} B/s");
 }
 
+/// One notification of a READ answered after its time-out (the chip slow for a pass, 600 ms): the frame went, and is
+/// never sent again; the answer ends there, and the phone (as app/core does: an END whose count is not what it got
+/// drops the answer and asks again from what it kept) ends with the file, no byte twice in any answer.
+#[test]
+fn a_notify_answered_late_is_never_sent_twice() {
+    let (mut sim, mut app, control, data) = paired();
+    let [(name, file), _] = rides();
+    let (mut kept, mut seq, mut slowed) = (Vec::new(), 1u8, false);
+    while kept.len() < file.len() && seq < 20 {
+        let off = kept.len();
+        let mut f = [0; 20];
+        let n = Command::Read { seq, offset: off as u32, name }.encode(&mut f);
+        sim.nordic.phone_write(control, &f[..n]);
+        let (mut got, mut end) = (Vec::new(), None);
+        for _ in 0..300 {
+            if !slowed && off + got.len() > file.len() / 2 {
+                sim.nordic.slow_ms = 600;
+                pass(&mut sim, &mut app, 100);
+                (sim.nordic.slow_ms, slowed) = (0, true);
+                assert_eq!(app.rx.failed, Some((0xa6, u32::MAX)), "a notification timed out");
+            } else {
+                pass(&mut sim, &mut app, 100);
+            }
+            for p in drain(&mut sim, data) {
+                match Frame::parse(&p) {
+                    Some(Frame::Chunk { seq: s, data }) if s == seq => got.extend(data),
+                    Some(Frame::End { seq: s, status, count }) if s == seq => end = Some((status, count)),
+                    _ => {}
+                }
+            }
+            if end.is_some() {
+                break;
+            }
+        }
+        assert_eq!(file.get(off..off + got.len()), Some(&got[..]), "answer {seq}: no frame twice, none missing");
+        let (status, count) = end.expect("an END");
+        assert_eq!(status, Status::Ok);
+        if count as usize == got.len() {
+            kept.extend(got);
+        }
+        seq += 1;
+    }
+    assert!(slowed);
+    assert_eq!(kept, file);
+}
+
 #[test]
 fn read_from_an_offset_resumes() {
     let (mut sim, mut app, control, data) = paired();
@@ -360,6 +406,28 @@ fn a_folder_with_a_ride_name_is_not_a_ride() {
     assert!(!a.entries.iter().any(|e| &e.0 == b"251028080000"));
     let a = ask(&mut sim, &mut app, control, data, Command::Read { seq: 2, offset: 0, name: *b"251028080000" }, 5000);
     assert_eq!(a.end.map(|e| e.0), Some(Status::NotFound));
+}
+
+/// The owner is bonded and opens PAIR; a stranger connects first and pairs Just Works without bonding: its link is
+/// encrypted (level 2) and the owner's bond exists, yet it gets no file (review 2026-11-11: it could read every ride).
+#[test]
+fn a_stranger_pairing_without_bonding_in_the_pair_window_gets_no_file() {
+    let (mut sim, mut app, _, data) = paired();
+    let owners = app.phone.stored.bond.map(|d| d.key);
+    drop_link(&mut sim, u64::MAX);
+    run(&mut sim, &mut app, 500);
+    let mut stranger = PhoneSim::new(false);
+    (stranger.no_bond, stranger.connect_at) = (true, sim.ms + 500);
+    sim.nordic.phone = Some(stranger);
+    app.activate(&mut sim, Menu::Phone, 1); // PAIR
+    run(&mut sim, &mut app, 3000);
+    assert!(sim.nordic.got.iter().any(|p| p[..2] == [0, 0x7f]), "the stranger paired");
+    assert_eq!(app.phone.stored.bond.map(|d| d.key), owners, "the owner's bond is kept");
+    assert_eq!(app.phone.conn, None, "the link its pairing encrypted is dropped");
+    // a write that reached the app before the drop: the link was secure, but not with the bond's key
+    (app.phone.conn, app.phone.secure) = (Some(0), true);
+    app.files_command(&mut sim, &[1, 1]);
+    assert!(drain(&mut sim, data).is_empty() && !app.phone.files.active(), "nothing served");
 }
 
 #[test]
@@ -727,8 +795,12 @@ fn the_link_info_says_what_the_link_has_and_what_the_last_read_moved() {
     assert_eq!((l.dle, l.boost), (251, [0, 0, 0]), "data length in force, the three boost calls accepted");
     assert_eq!(l.bytes, ride.len() as u32, "the file bytes of all the windows of the transfer");
     assert!(l.ms * 2 > a.ms as u32 && l.ms < a.ms as u32 * 2, "{} ms against {}", l.ms, a.ms);
+    // Measured (4 windows): sent 488, hvn 490, so the margin used is 2 of the 4 ENDs; the rest had not landed yet.
+    // `sent` counts READ frames; the stack also confirms each window's END frame, which is not one (and whether the
+    // last ones landed before this read depends on pass timing: a banner's redraw moved it). `bytes` above is exact.
+    std::println!("sent {}, hvn {}, windows {}", l.sent, l.hvn, a.windows);
     assert!(
-        l.sent > 0 && l.hvn > 0 && l.hvn <= l.sent,
+        l.sent > 0 && l.hvn > 0 && l.hvn <= l.sent + a.windows as u32,
         "{} frames, {} confirmed, sim completed {}",
         l.sent,
         l.hvn,
@@ -818,27 +890,44 @@ fn a_restore_the_chip_refuses_is_tried_again_and_the_phones_own_parameters_come_
 }
 
 #[test]
-fn a_restore_that_never_works_is_dropped_after_a_bounded_number_of_passes() {
+fn a_restore_that_never_works_is_dropped_after_a_bounded_time() {
     let (mut sim, mut app, control, _, _) = fast_unit(247, 400_000, |_| {});
     start_read(&mut sim, control, 1, BIG);
     pass(&mut sim, &mut app, 400);
     sim.nordic.refuse = Some(0x8f); // the PHY update is always refused
     sim.nordic.phone_write(control, &[3, 9]);
     run(&mut sim, &mut app, 3000);
-    assert!(!app.phone.files.boosted, "20 tries, then given up");
+    assert!(app.phone.files.boosted, "still trying: it is time that counts");
+    run(&mut sim, &mut app, 30_000);
+    assert!(!app.phone.files.boosted, "30 s, then given up");
 }
 
 #[test]
-fn with_no_known_parameters_no_update_is_sent_back() {
+fn with_no_known_parameters_the_preferred_ones_are_sent_back() {
     let (mut sim, mut app, control, _, _) = fast_unit(247, 400_000, |_| {});
     app.phone.files.link = None; // the connect event was lost
     start_read(&mut sim, control, 1, BIG);
     pass(&mut sim, &mut app, 400);
-    let before = sim.nordic.param_updates.len();
     sim.nordic.phone_write(control, &[3, 9]);
     run(&mut sim, &mut app, 400);
     assert!(!app.phone.files.boosted && !sim.nordic.server.radio.phy2);
-    assert_eq!(sim.nordic.param_updates.len(), before, "the link keeps whatever the phone set");
+    let r = &sim.nordic.server.radio;
+    assert!(r.interval_ms == super::ble_sim::HVN_MS && r.latency == 6, "PPCP back, not the fast ones (audit P3)");
+}
+
+/// The chip answers BUSY to the parameter and PHY calls for 4 s once boosted a short READ's boost: the give-back is tried
+/// again by time, and the link is normal within seconds (audit P3: 20 tries in a second were spent, the link stayed fast).
+#[test]
+fn a_restore_refused_busy_is_tried_again_by_time() {
+    let (mut sim, mut app, control, _, _) = fast_unit(247, 2000, |_| {});
+    start_read(&mut sim, control, 1, BIG);
+    while !app.phone.files.boosted && sim.ms < 20_000 {
+        run(&mut sim, &mut app, 10);
+    }
+    assert!(!radio_normal(&sim), "boosted");
+    sim.nordic.params_busy_until = sim.ms + 4000; // the give-back meets pending procedures
+    run(&mut sim, &mut app, 15_000);
+    assert!(radio_normal(&sim) && !app.phone.files.boosted, "given back");
 }
 
 #[test]
@@ -1134,6 +1223,23 @@ fn a_workout_sent_at_either_mtu_is_listed_read_back_whole_and_deleted() {
     assert!(day_files(&sim).is_empty());
     assert_eq!(crate::fat::write::tests::fsck(&sim.emmc.image), Ok(lost0), "its clusters freed");
     assert_eq!(answer(&mut sim, &mut app, control, data, &f[..n]), Some((Status::NotFound, 0)), "gone");
+}
+
+/// The unit's cached calendar holds each workout's clusters: a workout sent or deleted by the phone drops it (audit P4).
+#[test]
+fn a_workout_sent_or_deleted_by_the_phone_makes_the_calendar_read_again() {
+    let (mut sim, mut app, control, data) = paired();
+    let file = long_workout();
+    app.plan.day = Some(app.date);
+    send_workout(&mut sim, &mut app, (control, data), &file, crc(&file), 14);
+    assert_eq!(app.plan.day, None, "sent");
+    let (listed, _) = list_workouts(&mut sim, &mut app, control, data, 40);
+    let key = listed.iter().find(|e| e.0.bytes().starts_with(b"20261108")).unwrap().0;
+    app.plan.day = Some(app.date);
+    let mut f = [0; 20];
+    let n = Command::Delete { seq: 42, folder: Folder::Workout, key }.encode(&mut f);
+    assert_eq!(answer(&mut sim, &mut app, control, data, &f[..n]), Some((Status::Ok, 1)));
+    assert_eq!(app.plan.day, None, "deleted");
 }
 
 #[test]

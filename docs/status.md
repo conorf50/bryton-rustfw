@@ -149,7 +149,7 @@ On the unit, in this order, with the dev link up (`tools/dev.py run`, then the s
 1. Set-up: MENU > PHONE: LINK reads OFF (the chip took every GATT set-up command: services, characteristics, the advertising data, the 8 vendor UUIDs). ERR xx/yyyy instead names the command refused and its error (for example A2 characteristic add with 0004 NRF_ERROR_NO_MEM: the attribute table is too small without `sd_ble_cfg_set`, inferred). The heart-rate strap still reads (ANT+ unchanged).
 2. Advertising: PAIR: LINK PAIRING; the iPhone's Settings > Bluetooth lists "S510" under Other Devices within a few seconds (the advertising data: HID and battery services, ANCS solicitation; the name in the scan response). The BLE NEARBY scan of a second unit, or nRF Connect, sees the same.
 3. Pairing: tap S510 on the iPhone: "Bluetooth Pairing Request ... S510 would like to pair with your iPhone", Pair (Just Works, no code); then iOS asks whether S510 may receive the iPhone's notifications: Allow. The unit: banner PHONE PAIRED, LINK SECURE, the clock set to the iPhone's time (and the date), Settings > Bluetooth shows S510 connected. Note the order the events came in if pairing fails (the security request at connection: is the iPhone's prompt shown without opening a HID characteristic?).
-4. Media: start music on the iPhone; SENSORS > PHONE > REMOTE shows its title, artist and PLAYING with the time running; Start pauses (AMS), Page next, Lap previous, held Page / Lap the volume (the iPhone's volume HUD). Hold Lap on a ride page: play / pause. The MUSIC field.
+4. Media: start music on the iPhone; PHONE > REMOTE shows its title, artist and PLAYING with the time running; Start pauses (AMS), Page next, Lap previous, held Page / Lap the volume (the iPhone's volume HUD). Hold Lap on a ride page: play / pause. The MUSIC field.
 5. Camera: open the iPhone's Camera, hold a finger on the REMOTE screen: a photo (HID volume up). If the banner says KEYS NOT ENABLED, the iPhone did not subscribe to the HID report: note whether it lists S510 as a keyboard.
 6. Notifications: with the iPhone locked, a message from another phone: the banner shows "sender: text" within a second or two; the overview's notices keep it. NOTIFY OFF, then a message: nothing.
 7. Calls: call the iPhone: the CALL screen with the caller's name; Start answers it (on the iPhone too); a second call, Back declines; a third, answered on the iPhone: the screen closes.
@@ -453,13 +453,21 @@ On the unit: a ride with stops, its saved timer against the screen's, and Interv
 
 Details: timer stop_all and start events with timer_trigger auto at each stop and when moving again; each lap's and the session's total_timer_time leave the stops out, so they are the screen's timer (the unit had saved 241 s for a 4.5 min ride at 0 km/h showing TIMER 0:00); a reset during a stop comes back paused with the stop's timer.
 
+**Faults in a row with a ride open (2026-11-11, lib.rs `begin`)**
+
+Seen: simulator (`faults_in_a_row_keep_the_ride_on_the_card_unresumed`): from 2 faults in a row the ride is not resumed (NOT RESUMED: NEXT START SAVES IT), kept on the card, and the next Start saves it as it is into `\Activities` (never resumes it, however recent: storage/recorder/mod.rs `decline`) and records the new ride under its own name; a boot that finds more than 3 in a row (a restart out of the park) clears the count. Not done: saving it by itself once the unit has run a minute (stock and the phone see it only after the next Start). That save runs the same code as the resume up to its checkpoint, and the decline is in RAM only, so a fault there would come back at every Start; a decline kept across resets (in the ride's backup register) comes first.
+
+On the unit, silent: after a four-button restart, a `tools/dev.py peek` of backup register 29 (RTC_BKP29R, 0x580040c4: 0xfa in the top byte after a fault): whether the restart keeps the backup registers (inferred: the backup domain survives a reset). The RCC_RSR read after one such restart (2026-10-25, bryton-S510-mods FLASHLOG #77: 0x01560000) has SFTRSTF (bit 24) set beside PINRSTF, so the reset flags cannot tell it from a fault's reset: the count past 3 is what does.
+
 **A power cut with the backup domain lost, then the boot (2026-11-02, app/riding.rs `left_by_a_power_loss`)**
 
-Seen: simulator only, with the RTC back at 2000-01-01.
+Seen: simulator only, with the RTC back at 2000-01-01 and stopped until the boot starts it (lib.rs `begin`, main.rs `rtc_start`, BOARD.md 8).
 
 On the unit, with the owner:
-1. A ride recorded a few minutes, the battery run flat (or VBAT cut), the boot: RIDE RESUMED, paused at the last checkpoint, then the save.
-2. A first start of this firmware on a unit that never ran it: nothing resumed, stock's settings imported.
+1. Before and after a full drain, a `tools/dev.py peek` of RCC_BDCR (0x58024470: LSEON, LSERDY, RTCSEL, RTCEN) and RTC_PRER (0x58004010): whether the drain resets the backup domain at all (no coin cell seen). The values stock leaves were read on 2026-11-11 (BOARD.md 8: LSEDRV 0b11, the highest drive, which `rtc_start` now sets before it turns the LSE on); after the drain the boot must show no CLOCK NOT RUNNING and RCC_BDCR 0x0000811b again.
+2. A ride recorded a few minutes, the battery run flat (or VBAT cut), the boot: no CLOCK NOT RUNNING, the clock counting from 2000-01-01, RIDE RESUMED, paused at the last checkpoint, then the save; both copies (`\Activities`, `\Rustfw\Activities`) with records after the resume, and the next ride's full copy with records too.
+3. A first start of this firmware on a unit that never ran it: nothing resumed, stock's settings imported.
+4. After the loss with no ride left, outdoors, no phone: the first fix with a valid time sets the RTC to UTC (app/gps.rs `learn_aid`: only between rides, only while the RTC reads earlier than the build year), so the next ride is named in the current year (`YYMMDD` of today, the hour in UTC until the phone sets the zone); a ride resumed after the loss keeps the 2000 clock to its save. Simulator: `a_fix_sets_a_clock_lost_with_the_backup_domain_between_rides`.
 
 Details: a boot with none of this firmware's backup registers set reads the ride's record once (read only) and resumes a ride left open as the marker's path does (a card that does not answer then: the resume pending, stock's settings imported once it answers with no ride).
 
@@ -888,6 +896,16 @@ On the unit: its awake time, and the last-known-position dot after a power cycle
 
 ### Power, sleep and board
 
+**A cable pulled mid-ride, and no battery reading (the audit of 2026-11-11, B4 and B8)**
+
+Seen: simulator (`a_cable_pulled_mid_ride_powers_usb_down`, `a_lost_battery_reading_is_retried_and_still_switches_off`).
+
+Seen also: `a_pull_on_the_summary_takes_a_written_card_back` (a card lent and written, taken back at the pull).
+
+On the unit:
+1. A ride started, the cable in for a minute (the USB dot), then out: no restart, the dot gone. Cable in again during the ride: USB AFTER THE RIDE, no USB; at the ride's end (summary closed) the unit restarts and USB comes up with the cable in. Then `tools/dev.py info`: ride Stops counted after the unplug; the ride's power after the unplug against one never plugged (usb.rs `stop`: VOS3, HSI48 off, the PHY off, PA2 left high).
+2. The battery reading with USB off: `tools/dev.py bat` (or the strip's percent) before and after `tools/dev.py stop --usboff` (which drives PA2 low too, unlike a mid-ride unplug): if the reading falls, PA2 feeds the divider or the ADC's reference, which is why `stop` leaves it alone (BOARD.md 4). The ADC retry (`adc_init` from `poll_battery`) cannot be provoked on the unit without a broken ADC: BATTERY UNKNOWN must never show on a healthy unit.
+
 **Stop mode, phase 2b (2026-11-03, docs/power.md "Stop mode": Stop between a ride's passes)**
 
 Seen: simulator. **Off in the card-writing build** (`EMMC_WRITE=1`, the installed ride image) until this procedure passes; on in the plain build.
@@ -1080,7 +1098,7 @@ On the unit: how long READ RIDES takes over stock's rides (about 175 KB a ride o
 
 On the unit: WORKOUTS over the card's own `\Workout\calendar` (read on the host from one unit's backup: Bryton's files decode, names cut at 15 characters); a workout ridden through (the beeps' loudness and pitch, 2 kHz and 2.5 kHz, by ear; the banners); the time a list takes to read (16 workout files of 8 KB at most, about 50 ms, inferred from the scan's 2.5 MB/s).
 
-**Next-step strip and two targets per step (app/workouts.rs `ahead`, ui/strip.rs `draw_next_strip`, workout_file.rs fields 19 to 22)**
+**Next-step strip and two targets per step (app/workouts.rs `ahead`, ui/strip.rs `draw_strip_msg`, workout_file.rs fields 19 to 22)**
 
 Seen: simulator.
 
@@ -1233,12 +1251,17 @@ Seen: simulator. On the unit: the 44 px touch box with a glove, the gauge's zone
 **The flattened menus and the quick panel (f935c0f), and refactors B1 to B3**
 Only booted and profiled. Seen 2026-11-01 (main 51ad015, `tools/walk.py --build out/IMG.bin --rides`, RAM run): 132 paths, 53 walked (the menus, the sub-struct screens and the four ride pages), 79 refused by the walk's own rules (62 imperial, 5 rows not on the unit, 4 KEYS, 4 rows that act, 2 INDOOR, 2 NEARBY), 0 title drift, 0 failed, no reset or fault, the ride idle at the end, 1.04 % awake idle on the overview, 1 489 s.
 
+**Touch chip not ready at boot (audit D9)**
+The retry (`touch_health`) runs from the touch poll, which reads only after an INT or while a finger is down: a chip that
+never raises INT after a failed init is never retried, and the first tap after it is ready is used up by the init. Seen
+in the simulator only; on the unit: boot with the chip slow (or its reset held) and tap.
+
 Still to see: the imperial pages (a human check).
 
 ### Seen on the unit
 
 Fully seen; kept here for the numbers. The partly seen ones stay in their area above.
-- **Every second of a stall is on the timer (2026-11-02, no cap; 10 s before):** the ride's seconds are counted from the RTC (`catch_up_seconds`); the last `REPEAT_S` (5) of a stall are ticked with the pass's readings, as before, the older ones go on the timer at once (as the ride was moving or auto-paused before it) with no records, the file's times jumping over them (Garmin's SDK and fitdecode read it; the session's elapsed and timer times include the stall), and a checkpoint follows at once. A step of the RTC forward by over an hour (`CLOCK_STEP_S`) or back counts one second; the phone's set (the only RTC setter, refused during a ride) moves the count with it; the GPS never sets the RTC. Seen in the simulator (`a_stall_of_10_min_is_all_on_the_timer`, the budget row "catch-up of a 10 min stall") and on the unit 2026-11-02 (`dev.py stall`: 60 s, 6 s, 4 s; the list below).
+- **Every second of a stall is on the timer (2026-11-02, no cap; 10 s before):** the ride's seconds are counted from the RTC (`catch_up_seconds`); the last `REPEAT_S` (5) of a stall are ticked with the pass's readings, as before, the older ones go on the timer at once (as the ride was moving or auto-paused before it) with no records, the file's times jumping over them (Garmin's SDK and fitdecode read it; the session's elapsed and timer times include the stall), and a checkpoint follows at once. A step of the RTC forward by over an hour (`CLOCK_STEP_S`) or back counts one second; the phone's set (refused during a ride) moves the count with it, and so does the GPS's, only between rides and only of a clock lost with the backup domain (earlier than the build year). Seen in the simulator (`a_stall_of_10_min_is_all_on_the_timer`, the budget row "catch-up of a 10 min stall") and on the unit 2026-11-02 (`dev.py stall`: 60 s, 6 s, 4 s; the list below).
 - **Seen on the unit 2026-11-02 (indoors, receiver searching, no fix):**
   - a long stall on a ride (`bench stall`): 60 s gave a jump of 56 s in the records, then 5 ticked; 6 s a jump of 2 s; 4 s none; the session's elapsed and timer totals were exact;
   - the power button wake with the radio back; the AUTO OFF banner, its beeps at 10 s and 5 s, and a key cancelling it;

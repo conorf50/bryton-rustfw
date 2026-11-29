@@ -119,6 +119,17 @@ fn a_wake_that_does_not_restore_the_clocks_resets() {
     let w = sim.backup[crate::stopbench::BKP[0]];
     assert_eq!(w >> 24, crate::stopbench::TAG_A, "the report kept as `bench stop` keeps it");
     assert_eq!(w >> 12 & crate::stopbench::PLL, 0, "PLL not locked again, in register 0");
+    // the unit after that reset (the backup registers kept) never stops idle again while the report is there: a wake
+    // broken every time would otherwise reset it every minute, all day, and AUTO OFF's count with it
+    let mut sim2 = Sim::new(9, 3, 0);
+    sim2.backup = sim.backup;
+    sim2.main.stop_broken = true;
+    let mut app2 = App::start(&mut sim2, None);
+    app2.settings.auto_off = 0;
+    let mut main2 = MainLoop::<SimLink>::new(<Sim as Board>::CPU_HZ, 80);
+    until(&mut sim2, &mut app2, &mut main2, 200_000);
+    assert_eq!((sim2.main.resets, sim2.main.stops.len()), (0, 0), "an idle Stop after a wake that broke");
+    assert!(!app2.stop_ok(&mut sim2));
 }
 
 #[test]
@@ -466,6 +477,34 @@ fn riding() -> (Sim, App, MainLoop<SimLink>) {
     until(&mut sim, &mut app, &mut main, 70_000);
     assert!(app.ride_stop_ok(&mut sim) && sim.main.ride_stops > 0, "a ride's Stops");
     (sim, app, main)
+}
+
+/// A power bank plugged in mid-ride, then pulled (the review of 2026-11-11, B4): USB powered down at once and the link
+/// dropped, so the ride's Stops come back; no reset while the ride runs (the reset after it, as before); a card lent
+/// to the computer that went is taken back.
+#[test]
+fn a_cable_pulled_mid_ride_powers_usb_down() {
+    let (mut sim, mut app, mut main) = riding();
+    (sim.main.link, sim.main.vbus) = (Some(SimLink::default()), true);
+    let t = sim.ms;
+    until(&mut sim, &mut app, &mut main, t + 5000);
+    assert_eq!(sim.main.usb_starts, 1);
+    let n = sim.main.ride_stops;
+    until(&mut sim, &mut app, &mut main, t + 10_000);
+    assert_eq!(sim.main.ride_stops, n, "no ride Stop with the cable in");
+    app.emmc.lend_read_only();
+    sim.main.vbus = false;
+    until(&mut sim, &mut app, &mut main, t + 20_000);
+    assert_eq!(sim.main.usb_stops, 1, "USB powered down at the unplug, once");
+    assert!(sim.main.ride_stops > n, "the ride's Stops again");
+    assert_eq!(sim.main.resets, 0, "no reset during the ride");
+    assert_eq!(app.ride.state(), crate::ride::State::Running);
+    assert!(!app.emmc.lent(), "the card back from the computer that went");
+    assert_eq!(app.strip.usb, crate::ui::UsbDot::Off);
+    sim.main.vbus = true; // plugged in again: no USB until the reset after the ride (its buffers are once-cells)
+    until(&mut sim, &mut app, &mut main, t + 25_000);
+    assert_eq!((sim.main.usb_starts, sim.main.usb_stops, sim.main.resets), (1, 1, 0));
+    assert!(app.notes.list.iter().any(|n| n.as_str().ends_with("USB AFTER THE RIDE")), "the rider told");
 }
 
 #[test]

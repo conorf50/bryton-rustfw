@@ -3,7 +3,7 @@
 What each file holds. The rules (what goes where, the `App` budget, the `Board` primitives) are in AGENTS.md,
 "Layout". Read the entries for the files you touch.
 
-- `src/lib.rs`: the `Board` trait and `App` (its state, `App::new_with`, `App::step`). The app's cell is <!-- n:app -->47 KB<!-- /n --> in AXI SRAM, with <!-- n:axi_free -->23 KB<!-- /n --> free after the cells (sizes: `tools/numbers.py`).
+- `src/lib.rs`: the `Board` trait and `App` (its state, `App::new_with`, `App::step`). The app's cell is <!-- n:app -->47 KB<!-- /n --> in AXI SRAM, with <!-- n:axi_free -->21 KB<!-- /n --> free after the cells (sizes: `tools/numbers.py`).
 - `src/board/mod.rs`: the binary's side of the board: the unsafe primitives (hw.rs, the only `unsafe` in the firmware) and the USB link (usb.rs); `main.rs` implements `Board` with them.
 - `src/drivers/mod.rs`: the chips and radios, each one's protocol against the `Board` primitives (panel, touch, sensor bus, battery, GNSS, the Nordic chip, the ANT+ sensors, the eMMC).
 - `src/link/mod.rs`: the links to the outside, as bytes: the USB dev link, USB mass storage, the phone link's formats, and the profiler.
@@ -26,10 +26,13 @@ What each file holds. The rules (what goes where, the `App` budget, the `Board` 
   - `input.rs`: `Key`, `Press`, `Keys`, `Screen`, the screen stack (`open` / `close`), `press`, `input` (global arms, then one `input_<screen>` per screen), `touch`.
   - `editor.rs`: the page editor on the page (`Screen::Edit`, its actions, keep or drop), pages added and deleted,
     and `\Rustfw\pages.bin` (read after the start, written between rides, the backup registers after it).
+  - `nearturn.rs`: MAP AT TURN: the map page opens by itself within 150 m of a turn of the course followed and the rider's page comes back after.
   - `pagemeta.rs`: the page switches (SHOW, MOVE UP / DOWN, RENAME, the road set's names and OFF mask in `pages.bin`) and AUTO SCROLL.
   - `screens.rs`: `show` (a screen whole), `update_page` (only the boxes that changed), the page widgets, the banner,
     the ride card, the basemap, `render_row` (screenshots). `src/app/fields.rs`: a ride field's text and colour, number
     formatting. `graphs.rs`: the graph fields and the course profile.
+  - `summary.rs`: the ride summary after SAVE: the save state on its title line (from the recorders' phase), the
+    totals card (Page) and the laps (Lap).
   - `more.rs`: MORE, a denser variant of each ride page (swipe up shows it, swipe down or Back returns): the rider's own
     (the editor edits it, kept in `pages.bin` after the first CRC) or `Page::more_of`; "MORE" in the strip.
   - `menus.rs`: `Menu`, each menu's rows and the text that depends on state (the fixed text is `Row::label` in ui/menu.rs), `activate` (what a
@@ -264,7 +267,7 @@ What each file holds. The rules (what goes where, the `App` budget, the `Board` 
   its module doc), and a listed one deleted.
 - `src/storage/course_file.rs`: course files, read only: stock's `\PlanTrip\*.fit` (Bryton's own route layout, in the
   module doc), FIT courses and GPX (a small streaming reader) in `\Courses`; the list, and `Courses`, the course
-  memory (about <!-- n:courses -->76 KB<!-- /n -->, a static cell in AXI SRAM from main.rs `make_courses`). `src/nav/course/mod.rs`: the course model,
+  memory (about <!-- n:courses -->77 KB<!-- /n -->, a static cell in AXI SRAM from main.rs `make_courses`). `src/nav/course/mod.rs`: the course model,
   pure logic: points thinned to 4096, where the rider is (a moving window, a bounded search when lost),
   off course, ascent left, the climbs (Garmin ClimbPro's definition), the profile's columns. `src/nav/course/cues.rs`:
   turn-by-turn cues (FIT course points, GPX turn words, else the turns of the course's shape), the next one said.
@@ -374,7 +377,7 @@ What each file holds. The rules (what goes where, the `App` budget, the `Board` 
   `interaction_tests.rs` (how many keys and taps each task takes, docs/features.md "Interactions": a menu that gets deeper fails it).
 - `src/sim/tests.rs` keeps the shared helpers (`run`, `assert_consistent`, `back`, `KEY`, `STRAP`...) and the boot, key, touch,
   banner, light and misc tests; the rest is by concern: `stock_tests.rs` (the overview's totals, STOCK DATA, fitness, ride
-  history and delete), `walk_tests.rs` (the screen walk: every menu screen by keys, metric and imperial, a ride started; text cut by its box fails, `text::clips`; writes target/sim/walk/ and its paths.json), `workout_tests.rs` (workouts from the calendar, the graph and gauge fields), `storage_tests.rs` (STORAGE and ABOUT: the card's figures, its oldest ride), `menu_tests.rs` (the menu
+  history and delete), `walk_tests.rs` (the screen walk: every menu screen by keys, metric and imperial, a ride started; text cut by its box fails, `text::clips`; writes target/sim/walk/ and its paths.json), `task_tests.rs` (the tap-count metric: the rider's tasks as the shortest known key / tap sequence, a budget each, writes target/sim/taps.txt), `workout_tests.rs` (workouts from the calendar, the graph and gauge fields), `storage_tests.rs` (STORAGE and ABOUT: the card's figures, its oldest ride), `menu_tests.rs` (the menu
   tree, pairing, pages from the menu, HRV fields, the RIDE menu; `to_row`, `row_in`), `start_cue_tests.rs` (the start reminder and the ready card), `nrf_emu_tests.rs` (`#[ignore]`: the real nrf code against Bryton's app in `tools/nrf_emu.py --serve`), `nrf_session_tests.rs` (`#[ignore]`: the fast link's session, events and sizes against the real app), `nrf_diff_tests.rs` (`#[ignore]`: the same traffic to the emulated app and the fast chip model, compared; and `nrf_soak`, an hour of ride traffic), `budget_tests.rs` (the time gate: `Sim::cost` charges every transfer its time; each long operation, a 3 h save, a boot resume and a card stall run on the ride's real radio mix at two card write speeds, and the worst Nordic queue, GNSS unread gap, key gap and pass are asserted against each chip's limit, with the named `EXEMPT` violations; `cargo test-host budget -- --nocapture` prints the table), `ride_radio_tests.rs` (a ride's radio traffic against the Nordic chip's real limits: queue, hang), `ride_tests.rs` (zone colours and bar,
   live readings, laps, power, climb and graph fields), `map_tests.rs` (basemap, IGN tiles, zoom, pan; `drag`, `tiles_route`),
   `assist_tests.rs` (GNSS SYSTEMS and the AssistNow Offline messages to the receiver), `segment_tests.rs` (live segments: the index, a ride along a synthetic segment, the efforts written after the save and cut at every sector), `course_tests.rs` (the followed course, its cues; `hill`), `laps_tests.rs` (a past ride's lap list) and `perf_tests.rs` (time budgets of a pass, a menu, idle).

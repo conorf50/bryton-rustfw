@@ -38,7 +38,7 @@ const DCFG: u32 = OTG_HS + 0x800;
 const GPVNDCTL: u32 = OTG_HS + 0x034;
 /// Experiment switch (docs/install.md): microseconds to wait after each bulk IN packet of the drive, to see whether
 /// the high-speed drop depends on the rate. 0 (the default) is off; clamped to 10 ms.
-const PACE_US: u32 = parse_us(option_env!("USB_PACE_US"));
+pub(crate) const PACE_US: u32 = parse_us(option_env!("USB_PACE_US"));
 
 // const evaluation: an index past the end fails the build (and `i < b.len()` guards it)
 #[allow(clippy::indexing_slicing)]
@@ -94,7 +94,7 @@ fn snapshot(event: u8) -> UsbSnap {
 }
 /// Full speed (12 Mbit/s, 64-byte bulk packets) unless built with USB_HS=1: high-speed transfers drop on this unit
 /// (docs/usb.md; stock's drive too), full speed held for GBs of copies. The PHY itself does high speed (2026-10-31).
-const FULL_SPEED: bool = option_env!("USB_HS").is_none();
+pub(crate) const FULL_SPEED: bool = option_env!("USB_HS").is_none();
 /// Bulk packet size: 512 at high speed, 64 at full speed (USB 2.0 5.8.3).
 const MPS: usize = if FULL_SPEED { 64 } else { 512 };
 const RCC_AHB1RSTR: u32 = RCC + 0x080;
@@ -307,10 +307,23 @@ fn power_up() {
 /// low drops the link, inferred to be the PHY's supply), HSI48 off, the regulator back to VOS3 (PWR_D3CR VOS 01, as
 /// stock's SystemClock_Config, VOSRDY awaited). Only before a reset: nothing brings it back but [`start`].
 pub fn power_down() {
+    off(true);
+}
+
+/// [`power_down`] with PA2 left as it is, for a cable pulled during a ride (app/main_loop.rs `Cable::Stop`): PA2's
+/// purpose is unknown (BOARD.md 4), and stock sets it high with the battery ADC's set-up, so it may feed the battery's
+/// divider or the ADC's reference (inferred): driven low mid-ride, a reading under `EMPTY_MV` would switch the unit off.
+pub fn stop() {
+    off(false);
+}
+
+fn off(pa2_low: bool) {
     modify(RCC_AHB1RSTR, 0, 1 << 25);
     modify(RCC_AHB1ENR, (1 << 25) | (1 << 26), 0);
     pin_set(PHY_ENABLE.0, PHY_ENABLE.1, false);
-    pin_set(Port::A, 2, false);
+    if pa2_low {
+        pin_set(Port::A, 2, false);
+    }
     modify(RCC_CR, 1 << 12, 0);
     modify(PWR_D3CR, 3 << 14, 1 << 14);
     wait(|| rd(PWR_D3CR) & (1 << 13) != 0, 10);
@@ -383,7 +396,8 @@ impl UsbLink for Link {
     /// its protocol.
     fn poll(&mut self, s: &mut Session, app: &mut App, board: &mut impl Board, stats: Stats) -> Effect {
         let mut effect = Effect::None;
-        if self.dev.poll(&mut [&mut self.cdc, &mut self.msc]) {
+        // bytes a command with an effect left in the session run without waiting for a USB event
+        if self.dev.poll(&mut [&mut self.cdc, &mut self.msc]) || s.pending() {
             let mut buf = [0u8; 512];
             if core::mem::take(&mut self.msc.reset) {
                 app.drive_reset();
@@ -392,6 +406,7 @@ impl UsbLink for Link {
             let (bus_reset, dtr) = (core::mem::take(&mut self.msc.bus_reset), self.cdc.dtr());
             if bus_reset || dtr != self.dtr {
                 self.dead = false;
+                s.drop_pending(); // the last client's commands are not this one's
             }
             self.dtr = dtr;
             if bus_reset {
@@ -403,6 +418,10 @@ impl UsbLink for Link {
                 self.worked = true;
             }
             while effect == Effect::None {
+                if s.pending() {
+                    effect = s.feed(&[], app, stats, self);
+                    continue;
+                }
                 match self.cdc.read_packet(&mut buf) {
                     Ok(n) if n > 0 => {
                         self.dead = false;
@@ -558,8 +577,8 @@ impl Host for Link {
     }
 
     // The computer's addresses reach rd / wr only here, checked again whatever the caller (dev.rs checks them too):
-    // aligned, poke in the peripheral blocks only (dev.rs `IO`: the holes between them bus-fault), so the poke itself
-    // never writes RAM; peek there or in the DTCM or the SDRAM ([`dev::MEMORY`]), always mapped. A poke can still
+    // aligned, poke in the peripheral blocks only (dev.rs `IO`: the holes between them bus-fault) and never where one
+    // wrong word could brick the unit (dev.rs `NO_POKE`), so the poke itself never writes RAM; peek there or in the DTCM or the SDRAM ([`dev::MEMORY`]), always mapped. A poke can still
     // make the hardware write RAM (a DMA, MDMA or FMC register, the RCC or the MPU's peers): the dev link is a
     // debugging tool, and that is its operator's to avoid, not something this check can promise.
     fn peek(&mut self, addr: u32) -> u32 {
@@ -568,7 +587,7 @@ impl Host for Link {
     }
 
     fn poke(&mut self, addr: u32, value: u32) {
-        if addr.is_multiple_of(4) && dev::io(addr) {
+        if dev::poke_ok(addr) {
             wr(addr, value);
         }
     }

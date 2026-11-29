@@ -75,6 +75,10 @@ pub trait Board {
     fn rtc(&mut self) -> (u32, u32);
     /// Sets the RTC to RTC_TR / RTC_DR values ([`rtc_words`]): the clock keeps running from there.
     fn rtc_set(&mut self, tr: u32, dr: u32);
+    /// The RTC is enabled and its clock (the LSE) runs: false after a backup domain loss (BOARD.md 8).
+    fn rtc_running(&mut self) -> bool;
+    /// Starts the RTC on the LSE after a backup domain loss, its calendar at the reset values (BOARD.md 8).
+    fn rtc_start(&mut self);
     /// Sleeps `ms` milliseconds (SysTick and WFI on the unit; the simulator advances its clock).
     fn delay_ms(&mut self, ms: u32);
     /// The CPU clock the cycle counter runs at, Hz: [`prof::Clock`] turns cycles into microseconds with it. The
@@ -132,6 +136,9 @@ pub trait Board {
     /// One 16-bit reading of ADC3 channel `channel` (BOARD.md 12; 1: the battery, 19: VREFINT); None if the ADC did
     /// not come up. Takes about a quarter of a millisecond.
     fn adc_read(&mut self, channel: u8) -> Option<u16>;
+    /// ADC3 brought up again from reset (BOARD.md 12, "Bring-up order"): true when it is enabled. Up to about 200 ms
+    /// (the calibration's time-out; 82 ms seen on the unit).
+    fn adc_init(&mut self) -> bool;
     /// VREFINT_CAL: VREFINT as read at VDDA = 3.3 V (factory value, BOARD.md 12).
     fn vrefint_cal(&mut self) -> u16;
     /// GNSS receiver power (PI6, BOARD.md 13).
@@ -253,6 +260,8 @@ pub struct App {
     pmc: app::pmc::State,
     /// The title a menu was drawn with (app/menus.rs `title_print`).
     menu_title_print: u32,
+    /// NEXT TURN's boxes are labelled TO START (the way to the course's start shows): what they were drawn with.
+    to_start_shown: bool,
     /// The quick panel's drawn state (app/quick.rs).
     quick: Quick,
     /// The Bluetooth trainer's link (app/ftms.rs).
@@ -309,6 +318,8 @@ pub struct App {
     set_shown: ride::Profile,
     /// The climb page is in the round, the page it follows, and the climb handled: its start (m) and whether the page opened, or was skipped, for it.
     climb: ClimbPage,
+    /// The map page opened near a turn, and the page to go back to (app/nearturn.rs).
+    near: NearTurn,
     /// The ride page whose MORE variant is up: only while that page is the screen (App::more_shown).
     more_on: Option<usize>,
     /// `\Rustfw\pages.bin` (app/editor.rs): read yet, to be written, its copies.
@@ -347,6 +358,23 @@ pub struct App {
     new_ride: bool,
     /// The card's map and elevation profile as drawn (set when the card is shown).
     summary: Option<(map::Shown, GraphShown)>,
+    /// The summary's page ([`app::summary`]): the card, the totals, the laps opened from it; the save state last drawn
+    /// on it; a recorder said the ride was kept unsaved.
+    summary_page: u8,
+    save: ui::card::Save,
+    save_drawn: ui::card::Save,
+    /// The recording stopped on a full card: the save that follows is partial.
+    save_part: bool,
+    /// A partial save came during the ride (the card filled, what reached it was saved at once).
+    part_saved: bool,
+    /// The full copy was lost during this ride (its save says NO FULL COPY).
+    full_kept: bool,
+    /// The recording stopped and its mid-ride save was Kept (in the rides folder): the end says NOT SAVED.
+    kept_mid: bool,
+    /// Lap was pressed on the summary: its laps open once the history has the ride.
+    laps_wanted: bool,
+    /// The history was scanned for the laps asked for (a ride it lacks then is said, not waited for).
+    laps_scanned: bool,
     /// Reminders and alerts of the ride, the one due (said and beeped at the next pass), and the one tone player
     /// (alerts, courses, workouts).
     alerts: alerts::Alerts,
@@ -543,6 +571,7 @@ impl App {
             pages_set: ride::Profile::Road,
             set_shown: ride::Profile::Road,
             climb: ClimbPage::new(),
+            near: NearTurn::new(),
             more_on: None,
             store,
             sw: Switches::new(),
@@ -569,6 +598,15 @@ impl App {
             alert: alerts::Queue::default(),
             tones: Tones::default(),
             summary: None,
+            summary_page: 0,
+            save: ui::card::Save::Saving,
+            save_drawn: ui::card::Save::Saving,
+            save_part: false,
+            part_saved: false,
+            full_kept: false,
+            kept_mid: false,
+            laps_wanted: false,
+            laps_scanned: false,
             new_ride: false,
             drawn: Default::default(),
             ride: ride::Ride::new(),
@@ -613,6 +651,7 @@ impl App {
             curve_ready: false,
             pmc: app::pmc::State::new(),
             menu_title_print: 0,
+            to_start_shown: false,
             quick: Quick::new(),
             ftms: Ftms::default(),
             prof: prof::Prof::default(),
@@ -622,12 +661,36 @@ impl App {
     /// The second half of the start ([`App::new_with`] the first), on the app in place: what is left on the card and in the backup
     /// registers acted on, the first screen drawn, the backlight on.
     pub fn begin(&mut self, b: &mut impl Board) {
-        // a ride left open on the card: reopened at the first step (not here: its card work in its own frame)
+        // a backup domain lost (a cell run flat) stops the RTC, the ride's clock: started again, at 2000-01-01
+        if !b.rtc_running() {
+            b.rtc_start();
+            if !b.rtc_running() {
+                self.notice("CLOCK NOT RUNNING");
+            }
+        }
+        // faults in a row (hw.rs `mark`: a reset up to 3, the park after). Past 3 this boot was not hw.rs's reset but a
+        // restart from outside the park (the four-button restart): three fresh tries, the marker kept for the log
+        let fault = b.backup_read(FAULT_BKP);
+        let faults = if fault >> 24 == 0xfa { fault & 0xff } else { 0 };
+        if faults > 3 {
+            b.backup_write(FAULT_BKP, fault & !0xff);
+        }
+        // a ride left open on the card: reopened at the first step (not here: its card work in its own frame); after
+        // 2 faults in a row the resume may be what faults, so it is not tried, at the boot nor at the next Start: the
+        // ride stays on the card, saved as it is at the next ride's start (storage/recorder/mod.rs `decline`), and
+        // the unit is not parked
         self.card_writable = b.emmc_writable();
         self.awake_at = self.prof.clock.us(b);
         let marker = b.backup_read(RIDE_BKP) == RIDE_OPEN;
         let probe = if self.card_writable && !marker { self.left_by_a_power_loss(b) } else { Some(false) };
-        self.rec.resume_if(self.card_writable && (marker || probe != Some(false)));
+        let open = self.card_writable && (marker || probe != Some(false));
+        self.rec.resume_if(open && faults < 2);
+        if open && faults >= 2 {
+            self.rec.clean.decline();
+            if marker || probe == Some(true) {
+                self.notice("NOT RESUMED: NEXT START SAVES IT"); // known open, not an unread record
+            }
+        }
         // for stock's import: a ride known open (the marker, or its record read so), none, or unknown (the record
         // not read: the import waits, `first_import`)
         let ride = if !self.card_writable {
@@ -645,7 +708,6 @@ impl App {
         if let Some((lat, lon)) = self.gps.aid.pos {
             self.track.seed(lat, lon); // the map shows where the unit last was until the first fix
         }
-        let fault = b.backup_read(FAULT_BKP);
         if fault >> 24 == 0xfa {
             // the last run ended in a fault or a panic, and hw.rs restarted the unit
             let mut l = Line::<20>::new();
@@ -723,6 +785,8 @@ impl App {
         self.settle_segment(b); // before the climb: a segment that starts with a climb takes the screen
         self.settle_climb(b);
         self.auto_scroll(b, pass_ms);
+        self.settle_near_turn(b, pass_ms);
+        self.ramp_apply_held(b);
         if core::mem::take(&mut self.ramp.show) {
             self.open(Screen::RampResult); // the test ended this pass: its result over the page
             self.show(b);

@@ -16,7 +16,12 @@ impl Count {
     /// A tap on the middle of menu row `row` of the menu shown (its screen of rows).
     fn tap_row(&mut self, sim: &mut Sim, app: &mut App, row: usize) {
         self.0 += 1;
-        let y = ui::LIST_Y + (row % ui::MENU_ROWS) as u32 * ui::MENU_ROW + ui::MENU_ROW / 2;
+        // the rows shown now: the window shifts once the selection reaches the last screen
+        let first = match app.screen() {
+            Screen::Menu(m, sel) => menu::first_shown(sel, ui::MENU_ROWS, app.rows(m)),
+            _ => 0,
+        };
+        let y = ui::LIST_Y + row.saturating_sub(first) as u32 * ui::MENU_ROW + ui::MENU_ROW / 2;
         app.input(sim, Input::Touch(Gesture::Tap(120, y as u16)));
     }
 }
@@ -440,7 +445,7 @@ fn power_high_alert_shows_the_banner() {
         assert_ne!(app.notes.text.as_str(), "POWER HIGH", "second {s}: not before the hold");
     }
     run(&mut sim, &mut app, 4000);
-    assert_eq!(app.notes.text.as_str(), "POWER HIGH");
+    assert_eq!((app.notes.text.as_str(), app.notes.kind), ("POWER HIGH", crate::Banner::Warn), "orange, not red");
     assert!(sim.tones.len() > t0, "the beeps");
     sim.save("alert_power_high");
 }
@@ -476,4 +481,19 @@ fn strap_name_and_battery() {
     super::tests::to_row(&mut sim, &mut app, crate::menu::Row::Open(Menu::Sensors));
     app.press(&mut sim, Press::Short(Key::Start));
     sim.save("sensors_names");
+}
+
+/// Audit A1: during a ride the quick panel passes Start (pause) and Lap to the ride, as the curve does.
+#[test]
+fn the_quick_panel_passes_start_and_lap_to_a_running_ride() {
+    let (mut sim, mut app) = quick_unit(false);
+    app.press(&mut sim, Press::Short(Key::Start));
+    run(&mut sim, &mut app, 5000);
+    swipe(&mut app, &mut sim, crate::touch::Dir::Down);
+    assert_eq!(app.screen(), Screen::Quick);
+    let laps = app.ride.laps();
+    app.press(&mut sim, Press::Short(Key::Lap));
+    assert_eq!((app.ride.laps(), app.screen()), (laps + 1, Screen::Quick), "a lap, the panel stays");
+    app.press(&mut sim, Press::Short(Key::Start));
+    assert_eq!(app.ride.state(), ride::State::Paused);
 }

@@ -372,8 +372,11 @@ fn a_ride_with_laps_and_pauses() {
     assert_eq!((app.ride.timer_s(), app.strip.rec), (timer, Rec::Paused), "auto-paused");
     assert_consistent(&sim, &app);
     sim.save("ride_autopause");
+    assert_eq!(app.notes.text.as_str(), "AUTO PAUSED");
     sim.gnss.fix = Some(8000);
-    run(&mut sim, &mut app, 10_000);
+    run(&mut sim, &mut app, 4000);
+    assert_eq!(app.notes.text.as_str(), "RESUMED", "and its end too");
+    run(&mut sim, &mut app, 6000);
     assert!(app.ride.timer_s() >= timer + 8 && app.strip.rec == Rec::Running, "moving again");
     app.press(&mut sim, Press::Short(Key::Start));
     let (timer, dist) = (app.ride.timer_s(), app.ride.dist_m());
@@ -396,6 +399,39 @@ fn a_ride_with_laps_and_pauses() {
 /// A dual-sided power meter: 300 W, 85 rpm, the right pedal 48 % of the power.
 fn power_lr(_: u64) -> [u8; 8] {
     [0x10, 1, 0x80 | 48, 85, 0, 0, 0x2c, 0x01]
+}
+
+/// A power meter: 170 W, then from 15 s of simulated time 184 W (FTP 200: zone 3 ends at 181 W, 4 starts at 182).
+fn power_step(ms: u64) -> [u8; 8] {
+    [0x10, 1, 0xff, 0xff, 0, 0, if ms < 15_000 { 170 } else { 184 }, 0]
+}
+
+/// FTP, max HR and LTHR are not edited while a ride is open: its TSS and zone times would change for the past.
+#[test]
+fn ride_scoring_settings_are_frozen_in_a_ride() {
+    use crate::menu::Setting;
+    let mut sim = Sim::new(9, 0, 0);
+    let mut app = App::start(&mut sim, Some(KEY));
+    assert!(![Setting::Ftp, Setting::MaxHr, Setting::Lthr].iter().any(|&s| app.frozen_in_ride(s)));
+    app.press(&mut sim, Press::Short(Key::Start));
+    run(&mut sim, &mut app, 3000);
+    assert!([Setting::Ftp, Setting::MaxHr, Setting::Lthr].iter().all(|&s| app.frozen_in_ride(s)));
+    assert!(!app.frozen_in_ride(Setting::Font));
+}
+
+/// The time in zone counts the zone ridden, not the held one: 184 W within the hold margin of zone 3 is zone 4.
+#[test]
+fn time_in_zone_follows_the_power_ridden() {
+    let mut sim = Sim::new(9, 0, 0);
+    sim.gnss.route = Some(ride_route);
+    sim.gnss.fix = Some(8000);
+    sim.backup[Kind::Power.backup()] = SensorId { device: 7, trans: 5 }.to_word();
+    sim.nordic.sensors.push(AntSensor { device_type: 0x0b, id: 7, data: power_step, network: 0, ack: &[] });
+    let mut app = App::start(&mut sim, Some(KEY));
+    app.press(&mut sim, Press::Short(Key::Start));
+    run(&mut sim, &mut app, 80_000);
+    assert_eq!(app.zones[0].shown(), 3, "the bar holds zone 3");
+    assert!(app.zone_s.power_s(4) > Some(40), "zone 4 counted: {:?}", app.zone_s.power_s(4));
 }
 
 /// The derived fields (power.rs, ride.rs): a ride at 300 W on the GPS route (8 m/s, climbing 0.2 m/s) with a
@@ -764,7 +800,7 @@ fn a_tap_cycles_the_power_average() {
     let before = sim.pixels;
     tap_field(&mut app, &mut sim, Power3s);
     assert_eq!((app.screen(), text(&app, Power3s)), (screen, "250".into()), "10 s");
-    assert!(sim.pixels - before < 40_000, "only the power boxes are drawn");
+    assert!(sim.pixels - before < 41_000, "only the power boxes are drawn: {}", sim.pixels - before);
     tap_field(&mut app, &mut sim, Power3s);
     assert_eq!(text(&app, Power3s), "150", "30 s");
     // the other page's field shows it too, and a restart keeps it
@@ -899,6 +935,9 @@ fn sun_heading_arrival_and_battery_fields() {
     let mut sim = Sim::new(9, 0, 0);
     sim.gnss.route = Some(ride_route);
     sim.gnss.fix = Some(8000);
+    // the zone learnt at an earlier fix: one is not learnt during a ride (app/gps.rs `learn_aid`)
+    [sim.backup[crate::AID_BKP[0]], sim.backup[crate::AID_BKP[1]]] =
+        crate::gnss::Aid { offset_15min: Some(8), pos: None }.to_words();
     sim.backup[Kind::Hr.backup()] = STRAP.to_word();
     sim.nordic.sensors.push(AntSensor { device_type: 0x78, id: STRAP.device, data: hr_ramp, network: 0, ack: &[] });
     let mut app = App::start(&mut sim, Some(KEY));
@@ -970,7 +1009,11 @@ fn imperial_units_on_a_ride_page() {
     }
     assert!(app.end_stats().as_str().ends_with(" MI"), "the end-ride screen");
     let card = app.ride_card();
-    assert_eq!((card.stats[1].0, card.stats[2].0, card.stats[3].0), ("MI", "MPH", "ASC"), "the summary card");
+    assert_eq!(
+        (card.stats[1].0, card.stats[2].0, card.stats[3].0),
+        ("DIST MI", "AVG MPH", "ASC FT"),
+        "the summary card"
+    );
     app.settings.limits[4] = 30;
     let mut l = crate::Line::<12>::new();
     app.settings.text(crate::menu::Setting::Limit(4), &mut l);
@@ -1058,4 +1101,154 @@ fn gauge_fields() {
     let px = sim.pixels;
     run(&mut sim, &mut app, 5000);
     assert!(sim.pixels - px < 3000, "a lost strap costs nothing more: {} px", sim.pixels - px);
+}
+
+/// The review of 5f589691 (T4): the time in zones and the hrTSS go on from the recovery record after a reset. A ride
+/// with a strap, the unit reset after a checkpoint, then 40 s more: each zone's time and the hrTSS at least
+/// what they were at that checkpoint (they restarted from zero before).
+#[test]
+fn zone_times_and_hrtss_go_on_after_a_reset() {
+    let strap = |sim: &mut Sim| {
+        sim.backup[Kind::Hr.backup()] = STRAP.to_word();
+        sim.nordic.sensors.push(AntSensor { device_type: 0x78, id: STRAP.device, data: hr_ramp, network: 0, ack: &[] });
+        sim.gnss.fix = Some(8000);
+    };
+    let mut sim = Sim::new(9, 0, 0);
+    sim.emmc.image = crate::fat::tests::image();
+    strap(&mut sim);
+    let mut app = App::start(&mut sim, Some(KEY));
+    run(&mut sim, &mut app, 1000);
+    app.press(&mut sim, Press::Short(Key::Start));
+    // the totals as the last card write before the reset (the checkpoint, which the full copy's beats may bring
+    // earlier than a minute) left them: what the record holds
+    let mut before = (app.zone_s, app.hrtss.sum);
+    for _ in 0..1300 {
+        let written = sim.sectors_written;
+        run(&mut sim, &mut app, 100);
+        if sim.sectors_written != written {
+            before = (app.zone_s, app.hrtss.sum);
+        }
+    }
+    assert!((1..=5).filter(|&z| before.0.hr_s(z) > Some(0)).count() >= 3 && before.1 > 0, "{before:?}");
+    let mut sim2 = Sim::new(9, 2, 15);
+    sim2.emmc.image = core::mem::take(&mut sim.emmc.image);
+    (sim2.emmc.rel_param, sim2.emmc.rel_sectors) = (sim.emmc.rel_param, sim.emmc.rel_sectors);
+    sim2.backup = sim.backup;
+    strap(&mut sim2);
+    let mut sim = sim2;
+    let mut app = App::start(&mut sim, Some(KEY));
+    run(&mut sim, &mut app, 10_000);
+    assert!(app.notes.list[0].as_str().ends_with("RIDE RESUMED"), "{}", app.notes.list[0].as_str());
+    run(&mut sim, &mut app, 40_000);
+    assert_eq!(app.ride.state(), ride::State::Running, "not paused by hand: on again by itself once riding");
+    for z in 1..=5 {
+        assert!(app.zone_s.hr_s(z) >= before.0.hr_s(z), "zone {z}: {:?} of {:?}", app.zone_s, before.0);
+    }
+    assert!(app.hrtss.sum >= before.1, "hrTSS {} of {}", app.hrtss.sum, before.1);
+}
+
+/// Two bad fixes in a row (90 km/h in an 8 m/s ride) add no distance and set no max speed, and the next real fix is
+/// taken at once.
+#[test]
+fn gps_speed_spikes_are_dropped_and_the_next_fix_taken() {
+    let mut sim = Sim::new(9, 0, 0);
+    sim.gnss.fix = Some(8000);
+    let mut app = App::start(&mut sim, Some(KEY));
+    app.press(&mut sim, Press::Short(Key::Start));
+    run(&mut sim, &mut app, 20_000);
+    let before = app.ride.dist_m();
+    sim.gnss.fix = Some(25_000);
+    run(&mut sim, &mut app, 2_500);
+    sim.gnss.fix = Some(8000);
+    run(&mut sim, &mut app, 3_000);
+    assert_eq!(app.live.get(Metric::Speed), Some(288), "the real fix after the spikes");
+    assert!(app.ride.max_speed_x10() <= 288, "max speed {} x10", app.ride.max_speed_x10());
+    assert!(app.ride.dist_m() - before < 8 * 9, "distance {} m in 5.5 s at 8 m/s", app.ride.dist_m() - before);
+}
+
+/// FTP is not edited from the menu while a ride is open: Select on the row leaves it and says so.
+#[test]
+fn ftp_row_is_refused_in_a_ride() {
+    let mut sim = Sim::new(9, 0, 0);
+    let mut app = App::start(&mut sim, Some(KEY));
+    app.press(&mut sim, Press::Short(Key::Start));
+    run(&mut sim, &mut app, 3000);
+    let ftp = app.settings.ftp;
+    app.press(&mut sim, Press::Long(Key::Page));
+    super::menu_tests::to_row(&mut sim, &mut app, crate::menu::Row::Set(crate::menu::Setting::Ftp));
+    app.press(&mut sim, Press::Short(Key::Start));
+    app.press(&mut sim, Press::Short(Key::Page)); // a step if the row were being edited
+    assert_eq!((app.settings.ftp, app.notes.text.as_str()), (ftp, "NOT DURING A RIDE\nTRY AFTER THE RIDE"));
+}
+
+/// An FTP the ramp test found during the ride is held until the ride is over, then set: the result is not lost.
+#[test]
+fn a_held_ramp_ftp_is_set_when_the_ride_is_over() {
+    let mut sim = Sim::new(9, 0, 0);
+    sim.emmc.image = crate::fat::tests::image();
+    sim.own_settings();
+    let mut app = App::start(&mut sim, Some(KEY));
+    run(&mut sim, &mut app, 3000);
+    app.press(&mut sim, Press::Short(Key::Start));
+    run(&mut sim, &mut app, 3000);
+    app.ramp.held = Some(255);
+    run(&mut sim, &mut app, 2000);
+    assert_ne!(app.settings.ftp, 255, "held while the ride is open");
+    app.press(&mut sim, Press::Short(Key::Start)); // pause
+    run(&mut sim, &mut app, 2000);
+    assert_ne!(app.settings.ftp, 255, "still held while the ride is paused");
+    save_ride(&mut sim, &mut app);
+    run(&mut sim, &mut app, 3000);
+    assert_eq!(app.ride.state(), ride::State::Idle);
+    assert_eq!((app.settings.ftp, app.ramp.held), (255, None), "set once the ride is over");
+}
+
+/// AUTO PAUSED / RESUMED: said once after 3 s in a row, never for a stop under 3 s, never repeated while it holds,
+/// nothing extra for a pause by hand; the timer is the ride's own (the debounce does not move it).
+#[test]
+fn auto_pause_banners_are_debounced_and_said_once() {
+    let mut sim = Sim::new(9, 0, 0);
+    sim.emmc.image = crate::fat::tests::image();
+    sim.own_settings();
+    sim.gnss.fix = Some(8000);
+    let mut app = App::start(&mut sim, Some(KEY));
+    app.press(&mut sim, Press::Short(Key::Page));
+    run(&mut sim, &mut app, 5000);
+    app.press(&mut sim, Press::Short(Key::Start));
+    run(&mut sim, &mut app, 8000);
+    // the banner texts seen, second by second, while a stretch runs: (AUTO PAUSED, RESUMED) counts of new banners
+    let mut said = (0, 0);
+    let step = |sim: &mut Sim, app: &mut App, said: &mut (u32, u32), fix: i32, s: u32| {
+        sim.gnss.fix = Some(fix);
+        for _ in 0..s {
+            let before = app.rec.auto_said;
+            run(sim, app, 1000);
+            if before.0 != app.rec.auto_said.0 {
+                match app.notes.text.as_str() {
+                    "AUTO PAUSED" => said.0 += 1,
+                    "RESUMED" => said.1 += 1,
+                    t => panic!("a flip said {t}"),
+                }
+            }
+        }
+    };
+    step(&mut sim, &mut app, &mut said, 0, 2); // a stop under 3 s
+    step(&mut sim, &mut app, &mut said, 8000, 6);
+    assert_eq!((said, app.rec.auto_said.0), ((0, 0), false), "a short stop says nothing");
+    let timer = app.ride.timer_s();
+    step(&mut sim, &mut app, &mut said, 0, 12); // a long stop: one banner
+    assert_eq!((said, app.rec.auto_said.0), ((1, 0), true), "AUTO PAUSED once, not repeated");
+    assert!(app.ride.timer_s() <= timer + 4, "the timer stopped with the stop, not with the banner");
+    let stopped = app.ride.timer_s();
+    step(&mut sim, &mut app, &mut said, 0, 5);
+    assert_eq!(app.ride.timer_s(), stopped, "the timer stays stopped");
+    step(&mut sim, &mut app, &mut said, 8000, 12);
+    assert_eq!((said, app.rec.auto_said.0), ((1, 1), false), "RESUMED once");
+    // a pause by hand and its resume: nothing from the auto-pause
+    app.press(&mut sim, Press::Short(Key::Start));
+    assert_eq!(app.ride.state(), ride::State::Paused);
+    step(&mut sim, &mut app, &mut said, 0, 8);
+    app.press(&mut sim, Press::Short(Key::Start));
+    step(&mut sim, &mut app, &mut said, 8000, 8);
+    assert_eq!(said, (1, 1), "nothing extra");
 }

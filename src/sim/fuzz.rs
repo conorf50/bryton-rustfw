@@ -7,8 +7,13 @@ use super::chip_table::{self, CMDS, Hang, L};
 use crate::Board;
 use std::vec::Vec;
 
+/// Every n-th point of an exhaustive sweep: 1 at the gate, 4 at FUZZ_SCALE 0.25 (the --quick tier samples).
+pub(super) fn sample_step() -> usize {
+    (1.0 / fuzz_scale()).round() as usize
+}
+
 /// The fuzz scale: `FUZZ_SCALE` in the environment (default 1: every seed; `./check.sh --quick` sets 0.25).
-fn fuzz_scale() -> f32 {
+pub(super) fn fuzz_scale() -> f32 {
     std::env::var("FUZZ_SCALE").ok().and_then(|v| v.parse().ok()).filter(|s| *s > 0.0 && *s <= 1.0).unwrap_or(1.0)
 }
 
@@ -537,7 +542,7 @@ fn dev_link_input() {
         b"prof ",
         b" -",
     ];
-    let mut maps = 0;
+    let (mut maps, mut drained) = (0, 0);
     // `where` on screens chosen by the seed: menus with the cursor up to 3 past the last row, ride pages, others
     let (mut wheres, mut menu_wheres) = (0, 0);
     let menus = [
@@ -582,15 +587,24 @@ fn dev_link_input() {
                 buf.push(b);
             }
             if k % 64 == 63 {
-                maps += usize::from(matches!(
-                    session.feed(&buf, &app, Stats::default(), &mut pc),
-                    crate::dev::Effect::BenchMap(..) | crate::dev::Effect::BenchStep(_)
-                ));
+                // as the USB link does: the bytes after an effect are fed (with nothing new) before the next packet
+                let mut e = session.feed(&buf, &app, Stats::default(), &mut pc);
+                loop {
+                    maps +=
+                        usize::from(matches!(e, crate::dev::Effect::BenchMap(..) | crate::dev::Effect::BenchStep(_)));
+                    if !session.pending() {
+                        break;
+                    }
+                    drained += 1;
+                    e = session.feed(&[], &app, Stats::default(), &mut pc);
+                }
+                assert!(!pc.got.windows(14).any(|w| w == b"err input lost"), "{seed} {k}");
                 buf.clear();
                 pc.got.clear();
             }
         }
     }
+    assert!(drained > 50, "bytes after an effect fed {drained} times");
     // `bench map` lines by structure (random bytes almost never make one): numbers valid, negative, huge, broken
     let tokens: [&str; 8] = ["7", "-250", "99", "0x10", "-", "4294967296", "-2147483648", "60"];
     let (mut session, mut pc) = (Session::new(), super::Pc::default());
@@ -675,14 +689,17 @@ fn dev_link_ride_open() {
             6 if c[1] % 3 == 0 => std::format!("bench srefresh {}\n", 1 + u32::from(c[2]) * 100),
             6 if c[1] % 3 == 1 => std::format!("bench stop {}\n", 1 + u32::from(c[2]) * 100),
             6 => std::format!("sector {}\n", c[2]),
-            7 => std::format!("poke {a} {}\n", c[3]),
+            7 if c[1] % 2 == 0 => std::format!("poke {a} {}\n", c[3]),
+            7 if c[2] % 3 == 0 => "ls /Activities\n".into(),
+            7 if c[2] % 3 == 1 => std::format!("get /x.fit {} {}\n", c[3], 1 + c[4]),
+            7 => "emmc\n".into(),
             8 => std::format!("peek {a}\n"),
-            9 if c[1] % 3 == 0 => std::format!("bench stall {}\n", c[2] % 130),
+            9 if c[1] % 3 == 0 => std::format!("bench stall {}\n", c[2] % 9),
             9 if c[1] % 3 == 1 => std::format!("bench stallx {}\n", c[2] % 130),
             _ => std::format!("{}\n", "x".repeat(usize::from(c[4]))),
         };
         let e = session.feed(line.as_bytes(), &app, Stats::default(), &mut pc);
-        stalls += usize::from(matches!(e, Effect::BenchStall(1..=120)));
+        stalls += usize::from(matches!(e, Effect::BenchStall(1..=5)));
         assert!(!line.starts_with("bench stallx") || e == Effect::None, "{line:?}");
         assert!(
             !matches!(
@@ -699,6 +716,10 @@ fn dev_link_ride_open() {
                     | Effect::BenchSrefresh(_)
                     | Effect::BenchStop(..)
                     | Effect::BenchIdleStop(_)
+                    | Effect::BenchStall(6..)
+                    | Effect::Ls
+                    | Effect::Get(..)
+                    | Effect::Emmc
             ),
             "{line:?} got out with a ride open"
         );
@@ -711,14 +732,14 @@ fn dev_link_ride_open() {
     assert!(pc.regs.is_empty(), "a poke reached the board with a ride open");
     assert!(refused > 100 && other > 500, "refusals reached: {refused} of {other}");
     assert!(nrfoff > 20, "`bench nrfoff` refused {nrfoff} times");
-    assert!(stalls > 20, "`bench stall` reached {stalls} times");
+    assert!(stalls > 10, "`bench stall` reached {stalls} times");
 }
 
 /// The dev link by structure: addresses at and around the range edges, counts at the bounds, long lines, uploads at
 /// the size bounds. Every address the computer saw peeked or poked is aligned and inside the ranges, and each command
 /// is reached over the seeds (a regression of a bound, or of a parser, would pass word soup).
 fn dev_link_lines(app: &crate::App) {
-    use crate::dev::{Effect, MEMORY, Session, Stats, io};
+    use crate::dev::{Effect, MEMORY, Session, Stats, io, poke_ok};
     let addrs = ["0xfffffffc", "0x5ffffffc", "0x584244a8", "0x40000000", "0x40000002", "0x1fffffff", "0x2001fffc"];
     let addrs = [
         addrs.as_slice(),
@@ -732,6 +753,10 @@ fn dev_link_lines(app: &crate::App) {
             "0x580244a8",
             "0x5c001004",
             "0x40002800",
+            "0x52002008",
+            "0x58024470",
+            "0x58004800",
+            "0x50003000",
         ],
     ]
     .concat();
@@ -770,7 +795,7 @@ fn dev_link_lines(app: &crate::App) {
     for &a in pc.peeked.iter().chain(pc.regs.keys()) {
         assert!(a % 4 == 0 && (io(a) || MEMORY.iter().any(|r| r.contains(&a))), "{a:#x} reached the board");
     }
-    assert!(pc.regs.keys().all(|&a| io(a)), "a poke outside IO");
+    assert!(pc.regs.keys().all(|&a| poke_ok(a)), "a poke outside IO, or where it could brick the unit");
     // uploads: sizes at the bounds, a good image (tag, size word, SP, reset vector) and a short one
     for size in [155u32, 156, 157, 4096, 1 << 20, (1 << 20) + 1, 0, u32::MAX] {
         let mut img = std::vec![0u8; size.min(1 << 20) as usize];
@@ -1370,23 +1395,33 @@ fn ini_files() {
         "rightlongpress",
     ];
     let mut reached = [0usize; 6];
+    let (mut bom, mut commented) = (0usize, 0usize);
     for seed in 1..=2000u32 {
         // many short files (a lookup takes a section's first copy), of sections and key = value lines (an INI's structure), each value one of: a small number, a list of field
         // ids, a huge number, raw bytes
         let mut t = Vec::new();
         let mut v = bytes(seed, 600);
+        // a UTF-8 BOM before the first section, as a Windows editor saves it
+        if seed % 7 == 0 {
+            t.extend_from_slice(b"\xEF\xBB\xBF");
+        }
+        let mut wheels: Vec<(&str, u32)> = Vec::new(); // each section's first wheel written
         if seed % 2 == 0 {
             // first, as stock writes them (a lookup takes a section's first copy): sensor blocks (an ANT+ type,
             // active, an id some past 20 bits, a wheel, the buttons), W' and the pressure at sea level
             let mut r = xorshift(seed);
             for k in 0..1 + r() % 4 {
                 let id = if r().is_multiple_of(4) { r() >> 12 << 4 } else { r() % 100_000 };
+                let (section, wheel) = (SECTIONS[11 + (r() as usize + k as usize) % 8], 900 + r() % 2500);
+                if !wheels.iter().any(|w| w.0 == section) {
+                    wheels.push((section, wheel));
+                }
                 t.extend_from_slice(
                     std::format!(
-                        "[{}]\r\nHWType={}\r\nactive=1\r\nID={id}\r\nWheel={}\r\nleftpress={}\r\nrightpress={}\r\n",
-                        SECTIONS[11 + (r() as usize + k as usize) % 8],
+                        "[{}]\r\nHWType={}\r\nactive=1\r\nID={id}\r\nWheel={} ;mm\r\nleftpress={}\r\nrightpress={}\r\n",
+                        section,
                         u32::from(r() % 7 == 6),
-                        900 + r() % 2500,
+                        wheel,
                         r() % 6,
                         r() % 6
                     )
@@ -1401,6 +1436,11 @@ fn ini_files() {
                 )
                 .as_bytes(),
             );
+        }
+        // counted where the value is read back: the comment must not reach the wheel
+        for (s, w) in &wheels {
+            assert_eq!(crate::ini::get(&t, s, "Wheel"), Some(std::format!("{w}").as_bytes()), "seed {seed}");
+            commented += 1;
         }
         if seed % 3 == 0 {
             // data pages and reminders as stock writes them, for the first-copy lookups
@@ -1445,6 +1485,16 @@ fn ini_files() {
             }
             t.extend_from_slice(b"\r\n");
         }
+        if let Some(plain) = t.strip_prefix(b"\xEF\xBB\xBF") {
+            // a BOM changes nothing: every lookup equals the file without it
+            for s in SECTIONS {
+                for k in KEYS {
+                    let (a, b) = (crate::ini::get(&t, s, k), crate::ini::get(plain, s, k));
+                    assert_eq!(a, b, "seed {seed} {s} {k}");
+                    bom += usize::from(a.is_some());
+                }
+            }
+        }
         let mut i = crate::stock::import(&t, &t, &t);
         assert!(i.device(&t) <= 2, "ActBike: one of stock's three bikes");
         for p in i.pages.iter().flatten() {
@@ -1464,6 +1514,7 @@ fn ini_files() {
     }
     std::println!("ini fuzz reached {reached:?} (pages, reminders, sensors, remotes, wheels, W' and Alt_P0)");
     assert!(reached.iter().all(|&n| n > 100), "every path reached: {reached:?}");
+    assert!(bom > 100 && commented > 100, "BOM {bom} and trailing comments {commented} reached");
     assert!(reached[0] > 0 && reached[1] > 0, "the fuzz reaches the pages and the reminders");
 }
 
@@ -1681,7 +1732,7 @@ fn ubx_frames() {
     // random bytes, then UBX frames built on purpose (sync, class, id, length, payload, Fletcher checksum): NAV-PVT
     // with random content, other messages, bad checksums, garbage between; random bytes alone never pass the
     // checksum, so the decoder was never reached (code review)
-    let mut pvts = 0;
+    let (mut pvts, mut resyncs) = (0, 0);
     for seed in 1..=4u32 {
         for b in bytes(seed, 1 << 18) {
             if let Some((c, i, p)) = parser.push(b) {
@@ -1698,6 +1749,30 @@ fn ubx_frames() {
             };
             let mut f = std::vec![0xb5, 0x62, class, id, len as u8, (len >> 8) as u8];
             f.extend((0..len).map(|_| r()));
+            if r() % 50 == 0 {
+                // a corrupt header (length 0xffff), noise (no sync byte), then a valid NAV-PVT, all through the shared
+                // parser: the PVT must still come out
+                f.splice(4..6, [0xff, 0xff]);
+                f.truncate(6);
+                f.extend((0..2000).map(|_| r() % 0xb0));
+                let mut g = std::vec![0xb5, 0x62, 0x01, 0x07, 92, 0];
+                g.extend((0..92).map(|_| r()));
+                let (mut a, mut b) = (0u8, 0u8);
+                for &x in &g[2..] {
+                    a = a.wrapping_add(x);
+                    b = b.wrapping_add(a);
+                }
+                g.extend([a, b]);
+                let mut got = None;
+                for x in f.into_iter().chain(g) {
+                    if let Some((c, i, p)) = parser.push(x) {
+                        got = crate::gnss::pvt(c, i, p);
+                    }
+                }
+                assert!(got.is_some(), "the PVT after a corrupt length decodes");
+                resyncs += 1;
+                continue;
+            }
             let (mut a, mut b) = (0u8, 0u8);
             for &x in &f[2..] {
                 a = a.wrapping_add(x);
@@ -1714,7 +1789,7 @@ fn ubx_frames() {
             }
         }
     }
-    assert!(pvts > 1000, "NAV-PVT decoded: {pvts}");
+    assert!(pvts > 1000 && resyncs > 20, "NAV-PVT decoded: {pvts}, corrupt lengths: {resyncs}");
 }
 
 /// GPS POWER AUTO fed rides in stretches of 100 s, each either steady (fast, straight, a good fix) or anything (speed,
@@ -2355,12 +2430,12 @@ fn menu_tree_by_chance_part_3() {
 }
 
 /// The menus and events `menu_tree_by_chance` must reach, and the part (0 to 3) whose seeds reach them.
-const MENU_TREE_OWNED: [(&str, u32); 32] = [
+const MENU_TREE_OWNED: [(&str, u32); 33] = [
     ("Settings", 0),
     ("Alerts", 0),
     ("Display", 0),
     ("System", 0),
-    ("BuiltIn", 0),
+    ("BuiltIn", 2),
     ("Group", 0),
     ("History", 0),
     ("Stock", 0),
@@ -2368,15 +2443,15 @@ const MENU_TREE_OWNED: [(&str, u32); 32] = [
     ("Ride", 0),
     ("CourseNow", 0),
     ("auto scrolled", 0),
-    ("Bike", 1),
-    ("Gps", 1),
+    ("Bike", 0),
+    ("Gps", 0),
     ("Phone", 1),
     ("Steps", 1),
     ("WorkoutNow", 2),
     ("Main", 3),
     ("Me", 3),
     ("Sensors", 3),
-    ("Remote", 3),
+    ("Remote", 0),
     ("Pages", 3),
     ("PageList", 3),
     ("Page", 3),
@@ -2384,10 +2459,11 @@ const MENU_TREE_OWNED: [(&str, u32); 32] = [
     ("Workouts", 3),
     ("Courses", 3),
     ("switch rows", 3),
-    ("shown", 3),
-    ("moved", 3),
-    ("renamed", 3),
-    ("ride a course picked", 3),
+    ("shown", 0),
+    ("moved", 0),
+    ("renamed", 0),
+    ("ride a course picked", 0),
+    ("course picked in a ride", 0),
 ];
 /// A part reaches an owned key at least this many times.
 const MENU_TREE_MIN: u32 = 1;
@@ -2431,6 +2507,7 @@ fn menu_tree_ownership_is_complete() {
         "renamed",
         "auto scrolled",
         "ride a course picked",
+        "course picked in a ride",
     ];
     for k in need {
         let owners = MENU_TREE_OWNED.iter().filter(|o| o.0 == k).count();
@@ -2501,6 +2578,39 @@ fn menu_tree_by_chance(part: u32) {
                     app.update_menu_rows(&mut sim, Menu::Page(n), r);
                 }
             }
+            if let Screen::Menu(m, _) = app.screen()
+                && matches!(
+                    m,
+                    Menu::Main | Menu::Settings | Menu::Me | Menu::Alerts | Menu::Display | Menu::Bike | Menu::System
+                )
+                && b % 5 == 0
+            {
+                // the way to the settings: now and then the cursor on SETTINGS or a setting, so the walk still stores
+                // them as the menus grow rows above them
+                use crate::menu::Row;
+                let rows: Vec<usize> = (0..app.rows(m))
+                    .filter(|&r| {
+                        matches!(
+                            app.row(m, r),
+                            Some(
+                                Row::Set(_)
+                                    | Row::Open(
+                                        Menu::Settings
+                                            | Menu::Me
+                                            | Menu::Alerts
+                                            | Menu::Display
+                                            | Menu::Bike
+                                            | Menu::System
+                                    )
+                            )
+                        )
+                    })
+                    .collect();
+                if let Some(&r) = rows.get(b as usize / 5 % rows.len().max(1)) {
+                    app.screen = Screen::Menu(m, r);
+                    app.update_menu_rows(&mut sim, m, r);
+                }
+            }
             let (in_menu, avg) = (matches!(app.screen(), Screen::Menu(..)), app.settings.wkt_avg);
             let snap = (app.sw.meta, app.pages);
             // RIDE A COURSE needs a trainer heard: for the one press on the workout list only (a trainer heard mid
@@ -2509,10 +2619,17 @@ fn menu_tree_by_chance(part: u32) {
             if heard {
                 app.radio.heard_ms[crate::sensors::Kind::Trainer as usize] = 0;
             }
+            let loading = app.courses.as_deref().is_some_and(|c| c.loading());
             app.input(&mut sim, i);
             if heard {
                 app.radio.heard_ms[crate::sensors::Kind::Trainer as usize] = u32::MAX;
             }
+            // COURSES in a ride menu: a course picked while the ride is open
+            *reached.entry("course picked in a ride".into()).or_default() += u32::from(
+                !loading
+                    && app.ride.state() != ride::State::Idle
+                    && app.courses.as_deref().is_some_and(|c| c.loading()),
+            );
             *reached.entry("ride a course picked".into()).or_default() +=
                 u32::from(app.courses.as_deref().is_some_and(|c| c.ride_it));
             if matches!(app.screen(), Screen::End(_)) && b % 4 != 0 {
@@ -2678,7 +2795,7 @@ fn history_by_chance() {
                 assert_eq!(app.stock.index.len() + 1, rows, "seed {seed} step {k}: the list at once");
                 deletes += 1;
             }
-            refused += u32::from(riding && app.notes.text.as_str() == "NOT DURING A RIDE");
+            refused += u32::from(riding && app.notes.text.as_str() == "NOT DURING A RIDE\nTRY AFTER THE RIDE");
             if app.ride.state() != crate::ride::State::Idle && r % 5 == 0 {
                 app.ride = crate::ride::Ride::default();
             }
@@ -4875,7 +4992,7 @@ fn settings_file_bytes() {
     let choice = |p: usize, v: u8| -> Option<bool> {
         let below = |n: usize| Some(usize::from(v) < n);
         match p {
-            123 | 145 | 149..=153 | 158 | 167 => below(2),
+            123 | 145 | 149..=153 | 158 | 167 | 173 => below(2),
             154 => Some(DateFormat::from_byte(v).is_some()),
             155 => below(crate::SUNSET_LEAD_MIN.len()),
             156 => below(crate::CHAINRINGS.len()),
@@ -4921,6 +5038,7 @@ fn settings_file_bytes() {
         gnss_systems: 3,
         steep_descent: 2,
         saver: SaverMode::Auto,
+        map_turn: false,
         ..d
     };
     assert_eq!(read(sector(set), SETTINGS_LEN), set, "the set copy reads whole");
@@ -4931,7 +5049,7 @@ fn settings_file_bytes() {
     let mut saver = [0u32; 3]; // each BATTERY SAVER mode read as itself
     for (k, base) in [d, set].into_iter().enumerate() {
         let full = sector(base);
-        for _ in 0..40_000 {
+        for _ in 0..50_000 {
             let cut_at = FROM - 3 + (next() as usize) % (SETTINGS_LEN - FROM + 3);
             let len = if next().is_multiple_of(2) { SETTINGS_LEN } else { cut_at }; // whole, or cut anywhere
             let p = FROM + (next() as usize) % (SETTINGS_LEN - FROM);
@@ -5398,7 +5516,11 @@ fn recovery_records() {
                 p.second(i.power, &rd, next() as u16, next() as u16);
             }
             let _ = (p.np(), p.tss(next() as u16), p.kj(), p.kcal(), p.avg(), p.max(), p.if_x100(next() as u16));
-            let _ = (rd.descent_m(), rd.uphill_m(), rd.downhill_m(), rd.max_alt_m(), rd.more_words(&p));
+            let (z, h) = (crate::ride::ZoneTime::resumed(&r.more), crate::ride::hrtss_resumed(&r.more));
+            let _ = (rd.descent_m(), rd.uphill_m(), rd.downhill_m(), rd.max_alt_m(), rd.more_words(&p, &z, &h));
+            let _ = (rd.max_cadence(), rd.balance_right(), rd.laps(), rd.last_lap_s(), rd.last_lap_avg_power());
+            let _ = (rd.last_lap_hr(), rd.lap_avg_power(), rd.lap_np(), rd.lap_ascent_m(), rd.lap_descent_m());
+            let _ = (z.hr_s(5), z.power_s(7), h.score(next() as u16, next() as u16, false), rd.lap(), rd.last_lap_s());
             restored += usize::from(p.np().is_some() && p.wbal_j().is_some() && rd.max_alt_m().is_some());
 
             // one record per seed through a card (Recorder::recover_from): the totals it resumes from are the record's
@@ -8356,4 +8478,36 @@ fn profile_commands() {
     }
     std::println!("profile fuzz: {reached:?} (PROFILE frames, SETs applied, settings changed)");
     assert!(reached.iter().all(|&n| n >= thr(10)), "reached {reached:?}");
+}
+
+/// Audit A6: an ANT+ search hears straps of any device number (by chance): none is paired or decoded before the
+/// rider confirms, and the confirm pairs the one asked about. Asserts the search reached the ask.
+#[test]
+fn an_ant_search_pairs_nothing_before_the_confirm() {
+    use crate::sensors::Kind;
+    use crate::{App, Sensor};
+    let mut asked = 0u32;
+    for seed in 1..=8u32 {
+        let mut v = bytes(seed, 64);
+        let mut sim = Sim::new(9, 0, 0);
+        sim.own_settings();
+        for _ in 0..1 + v.next().unwrap_or(0) % 3 {
+            let id = 1 + u16::from(v.next().unwrap_or(0)) * 7;
+            sim.nordic.sensors.push(super::AntSensor {
+                device_type: 0x78,
+                id,
+                data: super::tests::hr72,
+                network: 0,
+                ack: &[],
+            });
+        }
+        let mut app = App::start(&mut sim, Some([1, 2, 3, 4, 5, 6, 7, 8]));
+        app.set_sensor(&mut sim, Kind::Hr, Sensor::Search);
+        super::run(&mut sim, &mut app, 5000);
+        assert_eq!(app.radio.sensors[Kind::Hr as usize], Sensor::Search, "seed {seed}: still searching");
+        assert_eq!(sim.backup[Kind::Hr.backup()], 0, "seed {seed}: nothing paired");
+        assert_eq!(app.live.get(crate::sensors::Metric::Hr), None, "seed {seed}: nothing decoded");
+        asked += u32::from(app.radio.found[Kind::Hr as usize].is_some());
+    }
+    assert!(asked >= 8, "the search asked in {asked} of 8 seeds");
 }

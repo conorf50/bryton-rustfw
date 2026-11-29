@@ -164,6 +164,23 @@ impl App {
             let raw = b.adc_read(1)?;
             battery::millivolts(raw, vref, b.vrefint_cal())
         });
+        if reading.is_none() {
+            // no switch-off without a reading: the ADC brought up again at each of the first misses, then once a minute
+            // (its calibration's time-out spins up to 200 ms: main.rs `adc_init`); said once, when the third reading
+            // still has none (one the first retry mends needs no alarm; Renode, which has no ADC, shows it from 20 s)
+            let n = self.saver.adc_misses.saturating_add(1);
+            self.saver.adc_misses = n;
+            if n == 3 {
+                self.alarm_notice("BATTERY UNKNOWN");
+            }
+            if n <= 3 || n >= 9 {
+                let _ = b.adc_init();
+                // after the third, one each 6 readings, for ever (the count never saturates)
+                self.saver.adc_misses = n.min(3);
+            }
+        } else {
+            self.saver.adc_misses = 0;
+        }
         if let Some(mv) = reading
             && self.battery.update(mv, charging)
         {
@@ -273,9 +290,14 @@ impl App {
     /// after the start, and none of AUTO OFF's reasons to stay on but the cable and movement (`App::keep_on`: the
     /// recorder holding anything, a resume or the full copy pending, the ride marked open on the card, a file waiting
     /// to be written, stock's scan, a call). The card has no operation in flight between passes (every eMMC command ends inside the step)
-    /// and the panel's DMA is the board's to check. A ride open stops by its own rules: [`App::ride_stop_ok`].
+    /// and the panel's DMA is the board's to check. No wake broken since the last Stop report ([`stopbench::broke`], as
+    /// [`App::ride_stop_ok`]): a wake broken every time would reset the unit every minute, AUTO OFF's count with it,
+    /// until its battery is flat. A ride open stops by its own rules: [`App::ride_stop_ok`].
     pub fn stop_ok(&self, b: &mut impl Board) -> bool {
-        self.pass_ms() == IDLE_POLL_MS && self.up_ms >= STOP_AFTER_BOOT_MS && self.keep_on(b) & KEEP_STOP == 0
+        self.pass_ms() == IDLE_POLL_MS
+            && self.up_ms >= STOP_AFTER_BOOT_MS
+            && self.keep_on(b) & KEEP_STOP == 0
+            && !stopbench::broke(b.backup_read(stopbench::BKP[0]))
     }
 
     /// The sleep after this ride pass may be Stop (docs/power.md "Stop mode", phase 2b; the main loop adds the board's
@@ -559,13 +581,20 @@ impl App {
             let mut p = Panel(b, (0, ui::H), self.look());
             match want {
                 Some(a) => {
-                    let old = self.plan.top.filter(|o| o.next == a.next && o.metres == a.metres).map(|o| o.count());
-                    ui::draw_next_strip(
+                    let old = self
+                        .plan
+                        .top
+                        .filter(|o| o.kind == a.kind && o.next == a.next && o.metres == a.metres)
+                        .map(|o| o.count());
+                    ui::draw_strip_msg(
                         &mut p,
+                        a.color(),
                         self.ahead_head(&a).as_str(),
                         a.count().as_str(),
                         old.as_ref().map(|o| o.as_str()),
+                        self.strip.rec,
                     );
+                    self.strip_shown.rec = self.strip.rec;
                 }
                 None => {
                     ui::draw_strip_whole(&mut p, &self.strip);
@@ -573,6 +602,12 @@ impl App {
                 }
             }
             self.plan.top = want;
+        }
+        // under the message strip only the ride's state cell is kept up to date (a recording that stops being saved)
+        if self.plan.top.is_some() && !self.hint_shown && self.area().0 == 0 && self.strip.rec != self.strip_shown.rec {
+            ui::draw_strip_msg_rec(&mut Panel(b, (0, ui::H), self.look()), self.strip.rec);
+            self.strip_shown.rec = self.strip.rec;
+            drew = true;
         }
         if self.strip != self.strip_shown && !self.hint_shown && self.plan.top.is_none() {
             // under a banner or a call: not drawn, nor under the next-step strip, and drawn whole when it goes

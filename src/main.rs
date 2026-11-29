@@ -683,6 +683,59 @@ fn rtc_set(tr: u32, dr: u32) {
     wr(RTC_WPR, 0xff);
 }
 
+/// RCC_BDCR (stm32h747xx.h `RCC_TypeDef`: offset 0x70): LSEON 0, LSERDY 1, LSEDRV 3..4, RTCSEL 8..9 (01: LSE),
+/// RTCEN 15. A backup domain reset (a cell run flat) clears it all (BOARD.md 8, "After a backup domain loss").
+const RCC_BDCR: u32 = RCC + 0x070;
+
+/// The RTC counts: enabled (RTCEN), on a clock (RTCSEL not 0), and that clock ready if it is the LSE.
+fn rtc_running() -> bool {
+    let bdcr = rd(RCC_BDCR);
+    let sel = (bdcr >> 8) & 3;
+    bdcr & (1 << 15) != 0 && sel != 0 && (sel != 1 || bdcr & (1 << 1) != 0)
+}
+
+/// The RTC started after a backup domain loss (BOARD.md 8): LSEON and LSERDY awaited at most 5 s (STM32CubeH7
+/// stm32h7xx_hal_rcc.c `HAL_RCC_OscConfig`, `LSE_STARTUP_TIMEOUT` 5000 ms), then, on a domain that selects no clock
+/// (RTCSEL is write-once until a domain reset), RTCSEL = LSE and RTCEN, and the prescalers stock sets (31 / 1023, in
+/// INIT, PREDIV_S first: stm32h7xx_hal_rtc.c `HAL_RTC_Init`). The calendar stays at its reset values (2000-01-01).
+/// An LSE turned on from off gets stock's drive first, the highest (LSEDRV 3..4 = 0b11, read after stock on the unit,
+/// BOARD.md 8): it cannot be changed while LSEON is set (stm32h7xx_hal_rcc.h `__HAL_RCC_LSEDRIVE_CONFIG`: "On STM32H7
+/// Rev.B and above devices this can't be updated while LSE is ON"; 0b11 is the highest on every revision). Not yet
+/// seen on the unit.
+fn rtc_start() {
+    modify(PWR_CR1, 0, 1 << 8); // DBP
+    // read back set before the first BDCR write, at most 100 ms (HAL_RCC_OscConfig, `RCC_DBP_TIMEOUT_VALUE`)
+    let t0 = cycles();
+    while rd(PWR_CR1) & (1 << 8) == 0 && cycles().wrapping_sub(t0) < CPU_HZ / 10 {}
+    if rd(RCC_BDCR) & 1 == 0 {
+        modify(RCC_BDCR, 0, 3 << 3); // LSEDRV highest, as stock
+    }
+    modify(RCC_BDCR, 0, 1); // LSEON
+    let t0 = cycles();
+    while rd(RCC_BDCR) & (1 << 1) == 0 && cycles().wrapping_sub(t0) < CPU_HZ / 1000 * 5000 {}
+    if rd(RCC_BDCR) & (1 << 1) == 0 {
+        return; // no LSE: nothing to clock the RTC from (the app says CLOCK NOT RUNNING)
+    }
+    let fresh = rd(RCC_BDCR) & (3 << 8) == 0;
+    if fresh {
+        modify(RCC_BDCR, 3 << 8, 1 << 8);
+    }
+    modify(RCC_BDCR, 0, 1 << 15); // RTCEN
+    if fresh {
+        wr(RTC_WPR, 0xca);
+        wr(RTC_WPR, 0x53);
+        modify(RTC_ICSR, 0, 1 << 7);
+        let t0 = cycles();
+        while rd(RTC_ICSR) & (1 << 6) == 0 && cycles().wrapping_sub(t0) < CPU_HZ / 100 {}
+        if rd(RTC_ICSR) & (1 << 6) != 0 {
+            wr(RTC_PRER, 1023);
+            wr(RTC_PRER, 1023 | 31 << 16);
+        }
+        modify(RTC_ICSR, (1 << 7) | (1 << 5), 0);
+        wr(RTC_WPR, 0xff);
+    }
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Power off = system Standby, as stock's switch-off (Pwr_ShutdownToStandby 0xd018cd88, Pwr_EnterStandbyMode
 // 0xd018d9d0; BOARD.md 9): wake-up pin WKUP1 (PA0, the power button), rising edge, no pull. Waking resets the unit:
@@ -1882,6 +1935,12 @@ impl Board for S510 {
     fn rtc_set(&mut self, tr: u32, dr: u32) {
         rtc_set(tr, dr);
     }
+    fn rtc_running(&mut self) -> bool {
+        rtc_running()
+    }
+    fn rtc_start(&mut self) {
+        rtc_start();
+    }
     fn delay_ms(&mut self, ms: u32) {
         delay_ms(ms);
     }
@@ -1932,6 +1991,9 @@ impl Board for S510 {
     }
     fn adc_read(&mut self, channel: u8) -> Option<u16> {
         adc_read(u32::from(channel))
+    }
+    fn adc_init(&mut self) -> bool {
+        adc_init()
     }
     fn vrefint_cal(&mut self) -> u16 {
         rd(VREFINT_CAL) as u16
@@ -2021,6 +2083,9 @@ impl bryton_rustfw::LoopBoard for S510 {
     fn usb_start(&mut self) -> Option<usb::Link> {
         usb::start()
     }
+    fn usb_stop(&mut self) {
+        usb::stop();
+    }
     fn reset(&mut self) {
         system_reset();
     }
@@ -2041,6 +2106,7 @@ impl bryton_rustfw::LoopBoard for S510 {
         low_power(ms, mode)
     }
     const RIDE_STOP_BUILT: bool = POWER_STEPS & RIDE_STOP != 0;
+    const POWER_STEPS: u32 = POWER_STEPS;
     fn idle_stop(&mut self, ms: u32, ride: bool) -> (u32, u32) {
         idle_stop(ms, self.dma.as_ref().is_some_and(|d| d.busy()), ride, self.marks)
     }
@@ -2098,6 +2164,20 @@ const STOP: u32 = match option_env!("DIAG_STOP") {
     Some(s) => parse_u32(s),
     None => 0,
 };
+
+/// The build flags as this image has them, for tools/pack.py: it finds this static by name in the ELF's symbol table
+/// and refuses a ride image (EMMC_WRITE) with a diagnostic flag. A plain static kept by `black_box` in `main`, not a
+/// `#[unsafe(no_mangle)]` or `link_section` one: those are unsafe attributes, which this file may not hold
+/// (AGENTS.md, Safe Rust). Words: "BFLG", EMMC_WRITE, DIAG_STOP, USB_HS, USB_PACE_US, POWER_STEPS, FAST_LINK.
+static BUILD_FLAGS: [u32; 7] = [
+    u32::from_le_bytes(*b"BFLG"),
+    EMMC_WRITE as u32,
+    STOP,
+    !usb::FULL_SPEED as u32,
+    usb::PACE_US,
+    POWER_STEPS,
+    FAST_LINK as u32,
+];
 
 // const evaluation: an index past the end fails the build (and `i < b.len()` guards it)
 #[allow(clippy::indexing_slicing)]
@@ -2256,6 +2336,7 @@ fn stack_fault(canary: u32) -> u32 {
 
 fn main() -> ! {
     wr(hw::stack_canary(), bryton_rustfw::STACK_CANARY); // before anything runs deep: the stack is near its top
+    core::hint::black_box(&BUILD_FLAGS); // its address taken: the static and its symbol stay in the ELF for pack.py
     mpu_init();
     checkpoint(1);
     dwt_init();

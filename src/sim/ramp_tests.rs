@@ -41,7 +41,7 @@ fn needs_a_trainer() {
     sim.own_settings();
     let mut app = App::start(&mut sim, None);
     start(&mut sim, &mut app);
-    assert_eq!(app.notes.text.as_str(), "NEEDS TRAINER");
+    assert_eq!(app.notes.text.as_str(), "NEEDS TRAINER\nPAIR ONE: SENSORS");
     assert_eq!((app.ride.state(), app.plan.player, app.ramp.run.is_none()), (ride::State::Idle, None, true));
 }
 
@@ -123,10 +123,9 @@ fn lap_ends_the_ramp_and_apply_sets_the_ftp() {
     let (x, y) = (60, 290);
     app.input(&mut sim, Input::Touch(Gesture::Tap(x, y)));
     assert_eq!(app.screen(), Screen::Ride(crate::WORKOUT));
-    assert_eq!(app.settings.ftp, (o.ftp + 2) / 5 * 5, "to the setting's 5 W step");
-    assert_eq!(app.notes.text.as_str(), "FTP SET");
-    // kept through a restart (the settings are saved at once)
-    assert_eq!(crate::Settings::from_word(sim.backup[crate::WHEEL_BKP]).ftp, app.settings.ftp);
+    // the ride is open: its TSS and zone times keep one FTP, so the result is held to the setting's 5 W step
+    assert_eq!((app.settings.ftp, app.ramp.held), (ftp, Some((o.ftp + 2) / 5 * 5)));
+    assert_eq!(app.notes.text.as_str(), "FTP SET AFTER THE RIDE");
 }
 
 /// Cadence under 60 rpm for 5 s, and a stop before a whole minute gives no result.
@@ -190,6 +189,7 @@ fn stop_workout_in_the_ramp_plays_the_cool_down() {
     ride(&mut sim, &mut app, 3);
     app.press(&mut sim, Press::Long(Key::Page));
     super::tests::to_row(&mut sim, &mut app, Row::Ride(crate::menu::RideRow::StopWorkout));
+    app.press(&mut sim, Press::Short(Key::Start));
     app.press(&mut sim, Press::Short(Key::Start));
     run(&mut sim, &mut app, 3000);
     assert_eq!(app.plan.player.and_then(|p| p.step(app.plan.steps())), Some(ramp::COOL));

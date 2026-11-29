@@ -199,7 +199,7 @@ impl Screen {
 }
 
 /// Places in the round of the ride pages: the workout page, the pages, then the course page.
-const ROUND: usize = PAGES + 2;
+pub(crate) const ROUND: usize = PAGES + 2;
 
 /// Ride page `n`'s place in the round.
 pub(crate) fn place(n: usize) -> usize {
@@ -211,7 +211,7 @@ pub(crate) fn place(n: usize) -> usize {
 }
 
 /// The ride page at place `k` in the round.
-fn page_at(k: usize) -> usize {
+pub(crate) fn page_at(k: usize) -> usize {
     match k {
         0 => WORKOUT,
         k if k > PAGES => COURSE,
@@ -382,7 +382,7 @@ impl App {
         // the ready card: the ride runs since the press, so Start on it only skips the card (it must not pause)
         if card && i == Input::Select {
             self.tones.play(&BEEP_START); // so a rider who meant to pause knows it did not
-            return self.say("RECORDING");
+            return self.say_as("RECORDING", Banner::Key);
         }
         // Back that clears a banner only clears it (it is "NO" to a confirmation); a call's Back declines
         if cleared && i == Input::Back && !self.phone.ringing {
@@ -401,6 +401,13 @@ impl App {
             && self.quick_at(x, y)
             && !self.wkt_avg_at(x, y)
             && !self.trainer_field_at(x, y)
+        {
+            return;
+        }
+        // the clock's tap that only woke the screen or cleared a banner does not also open the menu
+        if (cleared || woke)
+            && let (Screen::Main | Screen::Ride(_), Input::Touch(Gesture::Tap(x, y))) = (self.screen, i)
+            && inside(ui::MENU_TAP, x, y)
         {
             return;
         }
@@ -532,6 +539,11 @@ impl App {
             (Screen::Main | Screen::Ride(_), Input::Touch(Gesture::Tap(x, y))) if self.wkt_avg_at(x, y) => {
                 return self.cycle_wkt_avg(b);
             }
+            // a tap on the clock of the strip opens the menu, even while recording: the strip's own 24 px, no field taken, and the touch lock
+            // above stops a stray touch (a tap that woke the screen or cleared a banner is dropped before this). The only touch way in from a ride page (the hold is ignored while recording)
+            (Screen::Main | Screen::Ride(_), Input::Touch(Gesture::Tap(x, y))) if inside(ui::MENU_TAP, x, y) => {
+                self.open(Screen::Menu(self.menu_root(), 0))
+            }
             // a tap on a TRAINER MODE / TARGET field opens the trainer screen, even while recording (the touch lock
             // above is what stops a stray touch)
             (Screen::Main | Screen::Ride(_), Input::Touch(Gesture::Tap(x, y))) if self.trainer_field_at(x, y) => {
@@ -549,7 +561,11 @@ impl App {
             (Screen::Main, Input::Touch(Gesture::Tap(x, y))) if recording && inside(ui::GEAR_TAP, x, y) => {
                 self.open(Screen::Menu(self.menu_root(), 0))
             }
-            (Screen::Main | Screen::Ride(_), Input::Touch(Gesture::Tap(..) | Gesture::Hold(..))) if recording => return,
+            // a hold says how to reach the menu instead of nothing (the rider tried the hold: stock's way)
+            (Screen::Main | Screen::Ride(_), Input::Touch(Gesture::Hold(..))) if recording => {
+                return self.say("MENU: HOLD PAGE\nOR TAP THE CLOCK");
+            }
+            (Screen::Main | Screen::Ride(_), Input::Touch(Gesture::Tap(..))) if recording => return,
             // a tap on a graph shows the next plot, until the unit is switched off (the page as kept is not changed: a
             // stray touch never edits it for good); a hold switches between the last minutes and the whole ride
             (Screen::Main | Screen::Ride(_), Input::Touch(Gesture::Tap(..) | Gesture::Hold(..)))
@@ -655,11 +671,11 @@ impl App {
             Input::Next | Input::Touch(Gesture::Swipe(Dir::Up)) => top + 1,
             Input::Prev | Input::Touch(Gesture::Swipe(Dir::Down)) => top.saturating_sub(1),
             Input::Back | Input::Touch(Gesture::Swipe(Dir::Right)) => {
-                self.close();
+                self.close_laps();
                 return self.show(b);
             }
             Input::Touch(Gesture::Tap(x, y)) if inside(ui::BACK_TAP, x, y) => {
-                self.close();
+                self.close_laps();
                 return self.show(b);
             }
             _ => return,
@@ -774,7 +790,7 @@ impl App {
                                 _ => self.alt_typed(),
                             }
                         }
-                        self.setting_edited(s);
+                        self.setting_edited(s, self.menu.max_hr_start);
                         self.save_misc(b);
                     }
                     _ => {}
@@ -833,6 +849,10 @@ impl App {
                 return self.select_row(b, menu, row, armed.filter(|&a| a == (menu, row)));
             }
             (Screen::Menu(menu, sel), Input::Select) => return self.select_row(b, menu, sel, armed),
+            // Back on a sensor row that asks "OK?" refuses the device (the search stops); else it leaves
+            (Screen::Menu(menu, sel), Input::Back) if self.cancel_found(b, menu, sel) => {
+                return self.update_menu_rows(b, menu, sel);
+            }
             (Screen::Menu(..), Input::Back | Input::Touch(Gesture::Swipe(Dir::Right))) => self.close(),
             _ => return,
         }
@@ -844,6 +864,10 @@ impl App {
         match (self.screen, i) {
             // the ride's card stays until Back or Start: a key, a swipe or a raindrop does not throw it away
             (Screen::Summary, Input::Back | Input::Select) => self.screen = Screen::Main,
+            (Screen::Summary, Input::Next | Input::Touch(Gesture::Swipe(Dir::Left))) => {
+                return self.summary_flip(b);
+            }
+            (Screen::Summary, Input::Prev) => return self.summary_laps(),
             (Screen::Summary, _) => return,
             // a past ride's card: Start dismisses it, as the ride summary. DELETE asks (a tap on its label, or Start
             // held), and the answer is Start, a tap on it again or Start held again; Back says no (moved, kept:
@@ -924,7 +948,16 @@ impl App {
             Some(false) => t.fails = t.fails.saturating_add(1),
             None => {}
         }
-        if t.fails >= TOUCH_RECOVER_AFTER && t.wait_ms == 0 && t.ok {
+        if !t.ok {
+            // not ready at boot: tried again with a backoff, the recovery below needs a chip that answered once
+            if t.wait_ms == 0 {
+                t.backoff_ms = (t.backoff_ms * 2).clamp(TOUCH_BACKOFF_MS, I2C_BACKOFF_MAX_MS);
+                t.wait_ms = t.backoff_ms;
+                t.ok = touch::init(b);
+            }
+            return;
+        }
+        if t.fails >= TOUCH_RECOVER_AFTER && t.wait_ms == 0 {
             t.fails = 0;
             t.backoff_ms = (t.backoff_ms * 2).clamp(TOUCH_BACKOFF_MS, I2C_BACKOFF_MAX_MS);
             t.wait_ms = t.backoff_ms;
@@ -968,7 +1001,7 @@ pub(crate) fn sample_touch(
     let mut buf = [0; 7]; // the first two point slots: a pinch needs both
     let answered = b.touch_read(touch::REG_POINT, &mut buf);
     let [p, q] = if answered { touch::points(buf) } else { [None, None] };
-    (r.feed2(p, q, dt_ms), p.is_some(), Some(answered))
+    (r.feed2(p, q, dt_ms), p.is_some() && !r.stuck(), Some(answered))
 }
 
 /// (`x`, `y`) is in box (left, top, width, height).

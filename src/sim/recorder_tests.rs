@@ -404,8 +404,7 @@ fn a_late_card_with_no_ride_settles() {
 /// (past the driver's bound: `Busy`, the write retried; every 37: `a_ride_starts_through_stalls_every_37_sectors`). A
 /// write given up after landing may lose a cluster (fat/write.rs, "a write that fails after landing"): counted,
 /// printed, bounded; never a cross-link.
-#[test]
-fn every_write_is_reliable_when_the_card_offers_it() {
+fn reliable_writes(stall: (u64, u64)) {
     let start = |cut: Option<u64>, (every, ms): (u64, u64)| {
         let mut sim = Sim::new(9, 0, 0);
         sim.emmc.image = crate::fat::tests::image();
@@ -418,41 +417,54 @@ fn every_write_is_reliable_when_the_card_offers_it() {
         run(&mut sim, &mut app, 75_000);
         (sim, app)
     };
-    for stall in [(1024, 300), (11, 400), (41, 1200)] {
-        let (sim, app) = start(None, stall);
-        let cmds = &sim.emmc.cmds;
-        assert!(!cmds.iter().any(|c| c.0 == 24), "a plain single-sector write");
-        for (k, _) in cmds.iter().enumerate().filter(|c| c.1.0 == 25) {
-            assert!(k > 0 && cmds[k - 1].0 == 23 && cmds[k - 1].1 & 1 << 31 != 0, "CMD25 without a reliable CMD23");
-        }
-        assert_eq!(app.rec.clean.errors > 0, stall.1 > 1000, "{stall:?}: writes given up past the bound only");
-        // clusters lost by the writes given up, never freed while named (no cross-link: fsck passes)
-        let leaked = crate::fat::write::tests::fsck(&sim.emmc.image).unwrap_or_else(|e| panic!("{stall:?}: {e}"));
-        let given = app.rec.clean.errors + app.rec.full.errors; // the two copies' writes given up
-        std::println!("{stall:?}: {} writes given up, {leaked} clusters lost", given);
-        assert!(leaked <= given, "{stall:?}: {leaked} lost, more than one a write given up");
-        let total = sim.emmc.sectors_written;
-        let (mut resumed, mut first) = (0, None);
-        for cut in 0..total {
-            let (mut sim, _) = start(Some(cut), stall);
-            let (mut sim, mut app) = reboot(&mut sim, 2);
-            run(&mut sim, &mut app, 1000);
-            let back = app.notes.list[0].as_str().ends_with("RIDE RESUMED");
-            resumed += usize::from(back);
-            // once the ride's first checkpoint is on the card, every later cut resumes it: a cut that does not is a
-            // ride lost (a cut before it finds no ride to resume, which is right: nothing was saved yet)
-            match (first, back) {
-                (None, true) => first = Some(cut),
-                (Some(f), false) => panic!("{stall:?} cut {cut}: the ride not resumed, though cut {f} resumed it"),
-                _ => {}
-            }
-            let lost =
-                crate::fat::write::tests::fsck(&sim.emmc.image).unwrap_or_else(|e| panic!("{stall:?} cut {cut}: {e}"));
-            assert!(lost <= 2 + leaked, "{stall:?} cut {cut}: {lost} clusters lost");
-        }
-        std::println!("{stall:?}: {total} cuts, {resumed} resumed from cut {first:?}");
-        assert!(resumed > 0, "{stall:?}");
+    let (sim, app) = start(None, stall);
+    let cmds = &sim.emmc.cmds;
+    assert!(!cmds.iter().any(|c| c.0 == 24), "a plain single-sector write");
+    for (k, _) in cmds.iter().enumerate().filter(|c| c.1.0 == 25) {
+        assert!(k > 0 && cmds[k - 1].0 == 23 && cmds[k - 1].1 & 1 << 31 != 0, "CMD25 without a reliable CMD23");
     }
+    assert_eq!(app.rec.clean.errors > 0, stall.1 > 1000, "{stall:?}: writes given up past the bound only");
+    // clusters lost by the writes given up, never freed while named (no cross-link: fsck passes)
+    let leaked = crate::fat::write::tests::fsck(&sim.emmc.image).unwrap_or_else(|e| panic!("{stall:?}: {e}"));
+    let given = app.rec.clean.errors + app.rec.full.errors; // the two copies' writes given up
+    std::println!("{stall:?}: {} writes given up, {leaked} clusters lost", given);
+    assert!(leaked <= given, "{stall:?}: {leaked} lost, more than one a write given up");
+    let total = sim.emmc.sectors_written;
+    let (mut resumed, mut first) = (0, None);
+    for cut in (0..total).step_by(super::fuzz::sample_step()) {
+        let (mut sim, _) = start(Some(cut), stall);
+        let (mut sim, mut app) = reboot(&mut sim, 2);
+        run(&mut sim, &mut app, 1000);
+        let back = app.notes.list[0].as_str().ends_with("RIDE RESUMED");
+        resumed += usize::from(back);
+        // once the ride's first checkpoint is on the card, every later cut resumes it: a cut that does not is a
+        // ride lost (a cut before it finds no ride to resume, which is right: nothing was saved yet)
+        match (first, back) {
+            (None, true) => first = Some(cut),
+            (Some(f), false) => panic!("{stall:?} cut {cut}: the ride not resumed, though cut {f} resumed it"),
+            _ => {}
+        }
+        let lost =
+            crate::fat::write::tests::fsck(&sim.emmc.image).unwrap_or_else(|e| panic!("{stall:?} cut {cut}: {e}"));
+        assert!(lost <= 2 + leaked, "{stall:?} cut {cut}: {lost} clusters lost");
+    }
+    std::println!("{stall:?}: {total} cuts, {resumed} resumed from cut {first:?}");
+    assert!(resumed > 0, "{stall:?}");
+}
+
+#[test]
+fn every_write_is_reliable_without_stalls() {
+    reliable_writes((1024, 300));
+}
+
+#[test]
+fn every_write_is_reliable_through_400_ms_stalls() {
+    reliable_writes((11, 400));
+}
+
+#[test]
+fn every_write_is_reliable_through_1200_ms_stalls() {
+    reliable_writes((41, 1200));
 }
 
 /// The card stalls 1.2 s (past the driver's bound: `Busy`) every 37 sectors, a ride start's retry length once the
@@ -1084,6 +1096,24 @@ fn a_workout_records_a_lap_per_step() {
     assert_eq!(lap_count(&file), 8);
 }
 
+/// A passing card error is not "no workout today": the calendar is read again a few seconds later (audit S3).
+#[test]
+fn a_calendar_read_error_is_retried() {
+    let mut sim = Sim::new(9, 0, 0);
+    sim.emmc.image = crate::fat::tests::image();
+    sim.own_settings();
+    let mut app = App::start(&mut sim, None);
+    run(&mut sim, &mut app, 2000);
+    app.plan.day = None;
+    sim.emmc.unreadable = core::iter::once(0..u32::MAX).collect();
+    app.load_calendar(&mut sim);
+    assert_eq!(app.plan.day, None, "not read: not 'rest day'");
+    sim.emmc.unreadable.clear();
+    run(&mut sim, &mut app, 8000);
+    assert_eq!(app.plan.day, Some(app.date), "read again");
+    assert!(app.today().is_some());
+}
+
 /// AUTO OFF never switches off while the recorder holds a ride: a save that keeps failing holds it (the recorder
 /// itself does not retry after a failed end: the rider's GIVE UP SAVE closes it).
 #[test]
@@ -1372,6 +1402,7 @@ fn a_ride_survives_a_power_loss_that_clears_the_backup_registers() {
         let name = std::string::String::from(core::str::from_utf8(&app.rec.clean.name()).unwrap());
         let before = app.ride.timer_s();
         let mut app = App::start(&mut sim, None);
+        assert!(!sim.rtc_stopped, "{torn}: the boot started the clock the loss stopped");
         run(&mut sim, &mut app, 10_000);
         assert!(app.notes.list[0].as_str().ends_with("RIDE RESUMED"), "{torn}: {}", app.notes.list[0].as_str());
         // back paused at its last checkpoint: nothing lost before it
@@ -1392,8 +1423,92 @@ fn a_ride_survives_a_power_loss_that_clears_the_backup_registers() {
             "{torn}: {} records: up to the checkpoint and the new ones",
             times.len()
         );
+        // the full copy too: its new seconds, though "before" those it held, are recorded (the review of
+        // 2026-11-11, R1: it skipped every second earlier than its last record, to the end of the ride)
+        let full = record_times(&sim.emmc.image, &std::format!("Rustfw/Activities/{name}.fit"));
+        assert!(full.windows(2).all(|p| p[1] > p[0]), "{torn}: full copy in order");
+        assert!(full.len() >= times.len() - 2, "{torn}: {} full records of {}", full.len(), times.len());
+        // and the next ride of this boot, its clock still in 2000, has its full copy's records
+        app.press(&mut sim, Press::Short(Key::Start)); // the summary closed
+        app.press(&mut sim, Press::Short(Key::Start));
+        run(&mut sim, &mut app, 70_000);
+        app.press(&mut sim, Press::Short(Key::Start));
+        assert_eq!(app.ride.state(), crate::ride::State::Paused, "{torn}");
+        let next = std::string::String::from(core::str::from_utf8(&app.rec.clean.name()).unwrap());
+        save_ride(&mut sim, &mut app);
+        run(&mut sim, &mut app, 5000);
+        assert!(next != name, "{torn}: a new ride");
+        let full = record_times(&sim.emmc.image, &std::format!("Rustfw/Activities/{next}.fit"));
+        assert!(full.len() >= 60, "{torn}: the next ride's full copy, {} records", full.len());
         assert_eq!(crate::fat::write::tests::fsck(&sim.emmc.image), Ok(0), "{torn}");
     }
+}
+
+/// The clock lost with the backup domain and no phone (the review of 2026-11-11, R3): a fix with a valid time between
+/// rides sets the RTC to UTC, the offset to 0, so the next ride is named and dated in the current year, not in 2000.
+/// A ride resuming after the loss is never moved (its times must not jump), nor is a clock already right; the lost
+/// clock aids the receiver with no time (it would be 2000); a set that does not take is tried once a boot; a year past
+/// the build's by more than 2 (a receiver's bad week number) is not taken.
+#[test]
+fn a_fix_sets_a_clock_lost_with_the_backup_domain_between_rides() {
+    let now = crate::epoch_s((2026, 11, 11, 8, 0, 0));
+    let mut sim = Sim::new(0, 0, 0).power_loss();
+    sim.emmc.image = crate::fat::tests::image();
+    (sim.gnss.fix, sim.gnss_utc) = (Some(5000), Some(now));
+    let mut app = App::start(&mut sim, None);
+    run(&mut sim, &mut app, 10_000);
+    assert_eq!(sim.rtc_sets, 1, "set once, at the first fix");
+    let time_head = crate::gnss::mga_time((2026, 1, 1, 0, 0, 0), 2);
+    let years: Vec<u16> = (sim.gnss.got.windows(12).filter(|w| w[..7] == time_head[..7]))
+        .map(|w| u16::from_le_bytes([w[10], w[11]]))
+        .collect();
+    assert!(years.iter().all(|&y| y >= 2026), "no MGA-INI-TIME from a clock in 2000: {years:?}");
+    assert_eq!(app.gps.aid.offset_15min, Some(0), "the RTC on UTC: the phone sets the zone later");
+    assert!((crate::rtc_epoch_s(&mut sim) - now).abs() <= 11, "the RTC at the sky's time");
+    app.press(&mut sim, Press::Short(Key::Start));
+    run(&mut sim, &mut app, 70_000);
+    app.press(&mut sim, Press::Short(Key::Start));
+    let name = std::string::String::from(core::str::from_utf8(&app.rec.clean.name()).unwrap());
+    save_ride(&mut sim, &mut app);
+    run(&mut sim, &mut app, 5000);
+    assert!(app.notes.list[0].as_str().ends_with("RIDE SAVED"), "{}", app.notes.list[0].as_str());
+    assert!(name.starts_with("261111"), "named in the current year: {name}");
+    let times = record_times(&sim.emmc.image, &std::format!("Activities/{name}.fit"));
+    let fit_now = crate::fit::fit_time(crate::from_epoch_s(now));
+    assert!(times.first().is_some_and(|&t| t >= fit_now && t < fit_now + 120), "dated now: {times:?}");
+    assert_eq!(sim.rtc_sets, 1, "never during the ride");
+
+    // a ride left open by the loss: resumed on the clock as it restarted, never moved while it is open
+    let (mut sim, _) = power_lost_ride(false);
+    (sim.gnss.fix, sim.gnss_utc) = (Some(5000), Some(now));
+    let mut app = App::start(&mut sim, None);
+    run(&mut sim, &mut app, 10_000);
+    assert!(app.notes.list[0].as_str().ends_with("RIDE RESUMED"), "{}", app.notes.list[0].as_str());
+    assert_eq!(sim.rtc_sets, 0, "a ride resumed: its clock left alone");
+
+    // the RTC that will not run (no LSE): one try, the clock left as it reads
+    let mut sim = Sim::new(0, 0, 0).power_loss();
+    (sim.gnss.fix, sim.gnss_utc) = (Some(5000), Some(now));
+    let mut app = App::start(&mut sim, None);
+    sim.rtc_stopped = true;
+    run(&mut sim, &mut app, 10_000);
+    assert_eq!((sim.rtc_set_tries, sim.rtc_sets), (1, 0), "one try a boot");
+    assert_eq!(app.date.0, 2000);
+    assert!(!sim.gnss.got.windows(7).any(|w| w == &time_head[..7]), "no MGA-INI-TIME from the clock in 2000");
+
+    // a receiver's year past the build's by more than 2: not taken
+    let mut sim = Sim::new(0, 0, 0).power_loss();
+    (sim.gnss.fix, sim.gnss_utc) = (Some(5000), Some(crate::epoch_s((2029, 1, 1, 0, 0, 0))));
+    let mut app = App::start(&mut sim, None);
+    run(&mut sim, &mut app, 10_000);
+    assert_eq!(sim.rtc_set_tries, 0);
+
+    // a clock already right (2026) is never moved by a fix
+    let mut sim = Sim::new(9, 0, 0);
+    sim.gnss.fix = Some(5000);
+    let mut app = App::start(&mut sim, None);
+    run(&mut sim, &mut app, 10_000);
+    assert_eq!((sim.rtc_sets, app.gps.aid.offset_15min), (0, Some(8)));
 }
 
 /// A ride of 125 s, its checkpoints on the card, the power lost with the backup domain at 125 s or, `torn`,
@@ -1990,5 +2105,118 @@ fn a_cut_after_a_stall_resumes_at_the_last_checkpoint() {
         let lost_from = if cut < first { t } else { timer };
         assert!(back <= timer && back + 60 >= lost_from, "cut {cut}: timer {back} of {timer} ({t} before the stall)");
         crate::fat::write::tests::fsck_torn(&sim.emmc.image).unwrap_or_else(|e| panic!("cut {cut}: {e}"));
+    }
+}
+
+/// The review of 2026-11-11, R2: a ride started before the first fix with a stale UTC offset in the backup registers
+/// (stock moved the RTC, or an earlier zone). The fix mid-ride must not learn the new offset: the FIT times are the
+/// RTC less it, and they would jump by an hour. Learnt once the ride is saved, as the phone's is (`phone_time`).
+#[test]
+fn the_utc_offset_is_not_learnt_mid_ride() {
+    let mut sim = Sim::new(9, 0, 0);
+    sim.emmc.image = crate::fat::tests::image();
+    // 3 h, where the simulated receiver says 2 (the RTC runs on UTC + 2 h: sim/gnss_model.rs)
+    [sim.backup[17], sim.backup[18]] = crate::gnss::Aid { offset_15min: Some(12), pos: None }.to_words();
+    let mut app = App::start(&mut sim, None);
+    run(&mut sim, &mut app, 1000);
+    app.press(&mut sim, Press::Short(Key::Start));
+    run(&mut sim, &mut app, 30_000);
+    sim.gnss.fix = Some(5000);
+    run(&mut sim, &mut app, 90_000);
+    assert_eq!(app.gps.aid.offset_15min, Some(12), "kept while the ride is open");
+    app.press(&mut sim, Press::Short(Key::Start));
+    let name = std::string::String::from(core::str::from_utf8(&app.rec.clean.name()).unwrap());
+    save_ride(&mut sim, &mut app);
+    run(&mut sim, &mut app, 5000);
+    assert!(app.notes.list[0].as_str().ends_with("RIDE SAVED"), "{}", app.notes.list[0].as_str());
+    for path in [std::format!("Activities/{name}.fit"), std::format!("Rustfw/Activities/{name}.fit")] {
+        let times = record_times(&sim.emmc.image, &path);
+        assert!(times.len() >= 115, "{path}: {} records", times.len());
+        assert!(times.windows(2).all(|p| p[1] == p[0] + 1), "{path}: one a second, no jump");
+    }
+    assert_eq!(app.gps.aid.offset_15min, Some(8), "learnt at a fix once the ride is saved");
+}
+
+/// The review of 5f589691: a resume with the clock a few minutes behind the ride's last record (stock moved the RTC
+/// back). The full copy has every second the clean one has: it recorded the clamped seconds, then dropped 120 s once
+/// the clock came within two checkpoints of its last record.
+#[test]
+fn a_resume_with_the_clock_behind_keeps_every_second_in_the_full_copy() {
+    let (mut sim, mut app, name, _) = ride_70s();
+    run(&mut sim, &mut app, 55_000); // past the second checkpoint: the last record about 09:02:06
+    let mut sim2 = Sim::new(8, 58, 0); // about 4 min behind
+    sim2.emmc.image = core::mem::take(&mut sim.emmc.image);
+    (sim2.emmc.rel_param, sim2.emmc.rel_sectors) = (sim.emmc.rel_param, sim.emmc.rel_sectors);
+    sim2.backup = sim.backup;
+    let mut sim = sim2;
+    let mut app = App::start(&mut sim, None);
+    run(&mut sim, &mut app, 10_000);
+    assert!(app.notes.list[0].as_str().ends_with("RIDE RESUMED"), "{}", app.notes.list[0].as_str());
+    app.press(&mut sim, Press::Short(Key::Start));
+    run(&mut sim, &mut app, 480_000);
+    app.press(&mut sim, Press::Short(Key::Start));
+    save_ride(&mut sim, &mut app);
+    run(&mut sim, &mut app, 5000);
+    assert!(app.notes.list[0].as_str().ends_with("RIDE SAVED"), "{}", app.notes.list[0].as_str());
+    let clean = record_times(&sim.emmc.image, &std::format!("Activities/{name}.fit"));
+    let full = record_times(&sim.emmc.image, &std::format!("Rustfw/Activities/{name}.fit"));
+    assert!(clean.len() >= 120 + 470, "{} clean records", clean.len());
+    assert!(full.windows(2).all(|p| p[1] > p[0]), "full copy in order");
+    assert!(full.len() + 2 >= clean.len(), "{} full records of {}", full.len(), clean.len());
+}
+
+/// The usual no-full-copy case: the full copy is lost during the ride, so the summary says SAVED, NO FULL COPY.
+#[test]
+fn summary_says_no_full_copy_when_it_was_lost_during_the_ride() {
+    use crate::ui::card::Save;
+    let mut sim = Sim::new(9, 0, 0);
+    let mut d = crate::fat::tests::Ram(crate::fat::tests::image(), 0);
+    let mut fat = crate::fat::Fat::mount(&mut d).unwrap();
+    let dir = fat.ensure_dir(&mut d, fat.root(), "Rustfw", (0, 0)).unwrap();
+    fat.create(&mut d, dir, "Full", (0, 0)).unwrap();
+    sim.emmc.image = d.0;
+    let mut app = App::start(&mut sim, None);
+    run(&mut sim, &mut app, 1000);
+    app.press(&mut sim, Press::Short(Key::Start));
+    run(&mut sim, &mut app, 90_000);
+    app.press(&mut sim, Press::Short(Key::Start)); // pause
+    save_ride(&mut sim, &mut app);
+    run(&mut sim, &mut app, 2000);
+    assert_eq!(app.save_now(), Save::NoFullCopy);
+}
+
+/// A card that fills under the ride: past the first checkpoint what reached it is saved (PART); before it, nothing is.
+#[test]
+fn summary_says_part_or_not_recorded_on_a_card_that_fills() {
+    use crate::ui::card::Save;
+    for (ms, want) in [(70_000, Save::Part), (0, Save::Failed("NOT RECORDED"))] {
+        let mut sim = Sim::new(9, 0, 0);
+        sim.emmc.image = crate::fat::tests::image();
+        let mut app = App::start(&mut sim, None);
+        run(&mut sim, &mut app, 1000);
+        if ms == 0 {
+            crate::fat::write::tests::fill(&mut sim.emmc.image, 0, true); // full before the ride has a file
+        }
+        app.press(&mut sim, Press::Short(Key::Start));
+        run(&mut sim, &mut app, ms);
+        if ms > 0 {
+            crate::fat::write::tests::fill(&mut sim.emmc.image, 0, true);
+        }
+        for _ in 0..40 {
+            run(&mut sim, &mut app, 300_000); // the file's last cluster fills first
+            if app.notes.list.iter().any(|n| n.as_str().ends_with("CARD FULL")) {
+                break;
+            }
+        }
+        assert!(
+            app.notes.list.iter().any(|n| n.as_str().ends_with("CARD FULL")),
+            "{ms} {:?} {:?}",
+            app.notes.list.iter().map(|n| n.as_str()).collect::<Vec<_>>(),
+            app.rec.clean.phase()
+        );
+        app.press(&mut sim, Press::Short(Key::Start)); // pause
+        save_ride(&mut sim, &mut app);
+        run(&mut sim, &mut app, 5000);
+        assert_eq!(app.save_now(), want, "{ms} ms before the card filled");
     }
 }

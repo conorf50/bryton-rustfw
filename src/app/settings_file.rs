@@ -10,7 +10,7 @@
 //! ```text
 //! 0    "RSET"          magic
 //! 4    version (u16)   1; a copy of another version is not read (a layout that cannot be appended to gets a new one)
-//! 6    length (u16)    bytes of settings at 28 (`SETTINGS_LEN` now, with BATTERY SAVER at 172, STEEP DESCENT at 171, GNSS SYSTEMS at 170, LEVEL STEP and SLOPE SCALE at 168, 169, MAP at 167, TIME ZONE and SUMMER TIME at 165, 166, CLIMBS, CLIMB PAGE and DATE FORMAT at 152..154, SUNSET ALERT at 155, QUICK STATUS at 158 and its six fields at 159..164, the Di2 teeth at 156 and 157, START REMINDER and READY CHECK at 150..152, ZONES BY, the custom flag, ten zone bounds (u16 each), SEX, BIRTH YEAR (u16) and HEIGHT (a byte) and MAX HR FROM AGE (a byte) at 123..150; 123 before, with SOUND, UNITS, TEMPERATURE, AUTO PAUSE at 99..102 and the trips and odometer at 103..123; 99 before: 31 in the first build, THEME's 12 bytes, POWER MATCH's byte, the 11 alert limits, then LTHR's 2 bytes, POWER SMOOTH's byte, then AUTO's byte and the DAY and NIGHT THEME names, then AUTO LAP's mode, km and min bytes, then LIVE SEGMENTS (data 97) and TARGET (98) appended; at most 480); a later build appends its settings
+//! 6    length (u16)    bytes of settings at 28 (`SETTINGS_LEN` now, with MAP AT TURN at 173, BATTERY SAVER at 172, STEEP DESCENT at 171, GNSS SYSTEMS at 170, LEVEL STEP and SLOPE SCALE at 168, 169, MAP at 167, TIME ZONE and SUMMER TIME at 165, 166, CLIMBS, CLIMB PAGE and DATE FORMAT at 152..154, SUNSET ALERT at 155, QUICK STATUS at 158 and its six fields at 159..164, the Di2 teeth at 156 and 157, START REMINDER and READY CHECK at 150..152, ZONES BY, the custom flag, ten zone bounds (u16 each), SEX, BIRTH YEAR (u16) and HEIGHT (a byte) and MAX HR FROM AGE (a byte) at 123..150; 123 before, with SOUND, UNITS, TEMPERATURE, AUTO PAUSE at 99..102 and the trips and odometer at 103..123; 99 before: 31 in the first build, THEME's 12 bytes, POWER MATCH's byte, the 11 alert limits, then LTHR's 2 bytes, POWER SMOOTH's byte, then AUTO's byte and the DAY and NIGHT THEME names, then AUTO LAP's mode, km and min bytes, then LIVE SEGMENTS (data 97) and TARGET (98) appended; at most 480); a later build appends its settings
 //!                      and raises it: a reader takes those it knows, the defaults for those past the length
 //! 8    seq (u32)       higher is newer
 //! 12   words (4 x u32) the settings' backup registers as written with this copy (which wins at a start, below)
@@ -37,8 +37,11 @@
 //! A read that fails for any reason but "no file" is tried again: it never counts as no file, which would write a
 //! first copy beside a newer one.
 //!
-//! No file (the first start of a build with it), or no whole copy: the registers' settings are written as its first
-//! copy, once (the migration). A build that may not write the card reads the file but never writes it.
+//! No file (the first start of a build with it, or one left empty or all zeros: a cut while it was made, the recorder's
+//! `make_kept`): the registers' settings are written as its first copy, once (the migration). A file there with no
+//! copy this build reads (both damaged, another size, another build's version) is never written over: "SETTINGS
+//! DAMAGED" is said, it is renamed `settings.bad` (or `.bad.2`, `.bad.3`: never one replaced) when the settings may
+//! next be written, then the migration; with all three there, it stays and nothing is written. A build that may not write the card reads the file but never writes it.
 
 use crate::copies::{self, CRC_AT};
 use crate::text::Face;
@@ -47,6 +50,9 @@ use menu::Setting;
 
 /// The file's name, in this firmware's folder ([`crate::recorder::DIR`]).
 pub const SETTINGS_FILE: &str = "settings.bin";
+/// Where a settings file this build cannot read is set aside (module doc), the first name free; with all three
+/// taken it is left where it is and nothing is written (the phone app's `.fit.bad` rule).
+pub const SETTINGS_BAD: [&str; 3] = ["settings.bad", "settings.bad.2", "settings.bad.3"];
 
 const MAGIC: &[u8; 4] = b"RSET";
 const VERSION: u16 = 1;
@@ -55,7 +61,7 @@ const DATA_AT: usize = 28;
 
 /// Bytes of settings this build lays out (the length its copies say, module doc): a new setting appends its bytes and
 /// raises it (`SettingsCopy::data` lays out exactly this many, a test says so); a copy holds up to 480.
-pub(crate) const SETTINGS_LEN: usize = 173;
+pub(crate) const SETTINGS_LEN: usize = 174;
 const _: () = assert!(DATA_AT + SETTINGS_LEN <= CRC_AT);
 
 /// The numbers kept, in the file's order (after the wheel): never reordered, a new one appended at the end of the
@@ -179,6 +185,7 @@ impl SettingsCopy {
         put(&[s.gnss_systems as u8]);
         put(&[s.steep_descent as u8]);
         put(&[s.saver as u8]);
+        put(&[u8::from(s.map_turn)]);
         (data, n, dropped)
     }
 
@@ -325,6 +332,8 @@ impl SettingsCopy {
             data.next().map(usize::from).filter(|&v| v < STEEP_DESCENT_PCT.len()).unwrap_or(d.steep_descent);
         // BATTERY SAVER (byte 172, after STEEP DESCENT): a file without it, or a byte out of range, reads OFF
         s.saver = data.next().and_then(SaverMode::from_byte).unwrap_or(d.saver);
+        // MAP AT TURN (after BATTERY SAVER): a file without it reads ON
+        s.map_turn = flag(data.next(), d.map_turn);
         let words = [le32(WORDS_AT)?, le32(WORDS_AT + 4)?, le32(WORDS_AT + 8)?, le32(WORDS_AT + 12)?];
         Some(SettingsCopy { seq, words, settings: s })
     }
@@ -399,6 +408,8 @@ pub(crate) struct SettingsStore {
     pub(crate) import_pending: bool,
     /// Its tries that the card did not answer ([`IMPORT_TRIES`]).
     pub(crate) import_tries: u8,
+    /// The file is there with no copy this build reads: set aside ([`SETTINGS_BAD`]) before the first write.
+    pub(crate) damaged: bool,
 }
 
 impl SettingsStore {
@@ -536,6 +547,7 @@ impl App {
             && self.gps.ms >= st.retry_ms
             && !self.bikes_due()
             && self.fats_ready(b, CopyFile::Settings)
+            && (!st.damaged || self.set_aside_settings(b))
         {
             self.save_settings(b);
         }
@@ -586,6 +598,27 @@ impl App {
             return;
         };
         let Some(c) = whole.then(|| SettingsCopy::newest(&file)).flatten() else {
+            // there, not empty and not all zeros, and no copy read: kept, set aside before the migration writes
+            let damaged = if whole {
+                file.iter().any(|&x| x != 0)
+            } else {
+                match self.copies_size(b, SETTINGS_FILE) {
+                    Ok(n) => n > 0,
+                    Err(fat::Error::NotFound) => false,
+                    Err(e) => {
+                        // not known: read again later, as a failed read ([`copies::Copies::read`])
+                        let st = &mut self.settings_store.file;
+                        (st.loaded, st.dirty) = (false, false);
+                        let _ = st.read(Err(e), false, false);
+                        return;
+                    }
+                }
+            };
+            if damaged {
+                self.notice("SETTINGS DAMAGED");
+            }
+            let st = &mut self.settings_store;
+            st.damaged = damaged;
             st.file.dirty = self.card_writable; // the migration: the registers' settings as the first copy
             if self.card_writable && self.settings.register_words() != regs {
                 self.write_settings_registers(b); // an earlier build's words: this build's, as the copy has them
@@ -631,6 +664,31 @@ impl App {
                 self.font_changed(b);
             }
         }
+    }
+
+    /// The file no copy of which this build reads renamed [`SETTINGS_BAD`] (module doc): true once done, else said and
+    /// tried again a minute later.
+    fn set_aside_settings(&mut self, b: &mut impl Board) -> bool {
+        let t = fat::write::dos_time(self.rec_time().0);
+        let mut d = emmc::Volume(&mut self.emmc, b);
+        let r = fat::Fat::mount(&mut d).and_then(|mut fat| {
+            let dir = fat.open(&mut d, recorder::DIR)?;
+            fat.set_aside(&mut d, dir, SETTINGS_FILE, &SETTINGS_BAD, t)
+        });
+        if r == Ok(true) {
+            self.settings_store.damaged = false;
+            return true;
+        }
+        if r == Ok(false) {
+            // every name taken: the file stays, nothing written until a person clears one
+            self.settings_store.file.dirty = false;
+            self.notice("SETTINGS DAMAGED");
+            return false;
+        }
+        self.fats_unsure();
+        self.notice("SETTINGS NOT SAVED");
+        self.settings_store.retry_ms = self.gps.ms.saturating_add(60_000);
+        false
     }
 
     /// Writes the settings over the file's older copy (the file created with both if needed).
@@ -1292,6 +1350,26 @@ mod day_night_file_tests {
         wild[28 + 170] = 9;
         recrc(&mut wild);
         assert_eq!(read(&wild), Some(0), "a byte out of range");
+    }
+
+    /// MAP AT TURN (byte 173, after BATTERY SAVER): kept; an older file (173 bytes) reads everything else and MAP AT
+    /// TURN on, and so does a byte out of range.
+    #[test]
+    fn map_at_turn_round_trip_and_older_files_read_on() {
+        let d = Settings::from_word(0);
+        let s = Settings { map_turn: false, saver: SaverMode::Auto, ..d };
+        let sec = SettingsCopy { seq: 1, words: [0; 4], settings: s }.to_sector();
+        assert_eq!(sec[28 + 173], 0);
+        let read = |sec: &[u8; 512]| SettingsCopy::from_sector(sec).map(|c| c.settings);
+        assert_eq!(read(&sec), Some(s));
+        let mut old = sec;
+        old[6..8].copy_from_slice(&173u16.to_le_bytes());
+        recrc(&mut old);
+        assert_eq!(read(&old), Some(Settings { map_turn: true, ..s }), "a 173-byte file");
+        let mut wild = sec;
+        wild[28 + 173] = 9;
+        recrc(&mut wild);
+        assert_eq!(read(&wild), Some(Settings { map_turn: true, ..s }), "a byte out of range");
     }
 
     /// BATTERY SAVER (byte 172, after STEEP DESCENT): kept; an older file (172 bytes), or a byte out of range, reads OFF.

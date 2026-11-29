@@ -372,7 +372,8 @@ pub const BEATS_QUEUED: usize = 40;
 /// earlier build writes as zero (`to_sector` starts from a zeroed sector, the CRC covers the whole sector and
 /// earlier builds ignore those bytes), provided all zeros reads as "absent" and is harmless: `checked` (bytes 23,
 /// 28..30), paused by hand (byte 30, rec.rs `by_hand`), the lap sums (192..228, rec.rs `LAP_AT`), the ride's descent (its word 15, bytes 188..192), its other
-/// totals and its power's (228..280, rec.rs `MORE_AT`).
+/// totals and its power's (228..280, rec.rs `MORE_AT`), its screens' totals, laps, zones and hrTSS (284..416, rec.rs
+/// `TAIL_AT`).
 const TAG: [u8; 4] = *b"RFR2";
 const _: () = assert!(128 + 4 * RIDE_WORDS <= SECTOR - 2 && RIDE_WORDS < 256);
 
@@ -474,6 +475,8 @@ pub struct Recorder {
     fails: u32,
     /// The boot's marker said a ride was open: a ride left unfinished is resumed whatever its age ([`RESUME_S`]).
     resume_old: bool,
+    /// [`Recorder::decline`]: the ride left open is never resumed, whatever its age or the marker.
+    declined: bool,
     /// The ride ended is discarded: saved into `\Rustfw\Discarded` (module doc).
     discard: bool,
     /// The full copy's RR intervals not yet in an `hrv` message, oldest first ([`Recorder::beat`]).
@@ -588,6 +591,7 @@ impl Recorder {
             wait: 0,
             fails: 0,
             resume_old: false,
+            declined: false,
             discard: false,
             beats: [0; BEATS_QUEUED],
             beats_n: 0,
@@ -719,6 +723,13 @@ impl Recorder {
         }
     }
 
+    /// The ride left open is not to be resumed (the boot's faults in a row: the resume may be what faults): the next
+    /// [`Recorder::start`] saves it as it is, whatever its age and `resume_old`, and records the new ride under its
+    /// own name. Kept until that save is done or given up.
+    pub fn decline(&mut self) {
+        self.declined = true;
+    }
+
     /// A new ride at FIT time `time`, named after its local start: the file's first bytes, in RAM (the file is
     /// made at the next [`Recorder::io`], after what the last run left unfinished: resumed in this one's place if
     /// `resume_old` (the boot's marker said a ride was open) or if it stopped less than [`RESUME_S`] before `time`,
@@ -739,7 +750,7 @@ impl Recorder {
         self.len = 14 + w.data_len();
         (self.phase, self.file, self.name, self.since, self.want, self.ended, self.stopped) =
             (Phase::Starting, None, name, 0, true, false, false);
-        (self.resume_old, self.discard, self.beats_n, self.beats_ms) = (resume_old, false, 0, 0);
+        (self.resume_old, self.discard, self.beats_n, self.beats_ms, self.skip_to) = (resume_old, false, 0, 0, 0);
         (self.pending, self.save_as, self.checked, self.stuck, self.gap, self.begun) =
             (None, None, false, false, false, time);
     }
@@ -928,10 +939,15 @@ impl Recorder {
     /// One second of ride: its record, and the app's totals for the next recovery record.
     pub fn second(&mut self, s: &Sample, ride: [u32; RIDE_WORDS]) {
         self.ride = ride;
-        // one record a second, each later than the last (seconds caught up after a long pass share a clock)
-        if self.kind == Kind::Full && s.time <= self.skip_to {
+        // one record a second, each later than the last (seconds caught up after a long pass share a clock); the full
+        // copy skips only the overlap with the clean one's checkpoint: a clock set back further (the RTC restarted in
+        // 2000 after a backup domain loss) falls through to the clamp below, else no second would be recorded again
+        if self.kind == Kind::Full && s.time <= self.skip_to && self.skip_to - s.time <= 2 * CHECKPOINT_S {
             return;
         }
+        // past the overlap once (the app's times only go on): a clock set back a few minutes must not reach the
+        // window later and drop its seconds
+        self.skip_to = 0;
         let time = if s.time > self.last_rec { s.time } else { self.last_rec + 1 };
         if core::mem::take(&mut self.gap) && self.writer.paused() {
             self.put(16, |w, sink| w.resume(sink, time)); // the ride recorded from here (a start put off)
@@ -1168,14 +1184,7 @@ impl Recorder {
         let t = dos_time(now);
         let mut fat = Fat::mount(d)?;
         let low = |fat: &mut Fat, d: &mut _| -> Result<bool, Error> {
-            let free = match fat.free_clusters(d)? {
-                Some(n) => Some(n),
-                // FSInfo's count unknown (0xffffffff, as a formatter may leave it): counted once, which writes it
-                None => {
-                    fat.sync_fats(d)?;
-                    fat.free_clusters(d)?
-                }
-            };
+            let free = fat.free_clusters_counted(d)?;
             // still unknown (no FSInfo at all): the reserve cannot be kept, so no full copy
             Ok(free.is_none_or(|n| u64::from(n) * u64::from(fat.cluster_bytes()) < FULL_RESERVE))
         };
@@ -1207,10 +1216,11 @@ impl Recorder {
             if let Some(r) = best.filter(|r| r.phase != Phase::Done && !own(r)) {
                 // what the last run left unfinished comes first (the boot did not finish it: its marker was lost, or
                 // the card failed then): one writer, one ride. A ride in progress goes on in place of this one if
-                // the marker said so or it stopped a moment ago; else it is saved as it is
+                // the marker said so or it stopped a moment ago, unless declined ([`Recorder::decline`]); else it is
+                // saved as it is
                 let last = Writer::from_record(&r.fit).map_or(0, |w| w.last_time());
                 let resume = match self.kind {
-                    Kind::Clean => self.resume_old || self.last_rec.wrapping_sub(last) <= RESUME_S,
+                    Kind::Clean => !self.declined && (self.resume_old || self.last_rec.wrapping_sub(last) <= RESUME_S),
                     // the clean copy decided first ([`Recorder::io_after`]): its name is the ride left open if it
                     // carries that one on
                     Kind::Full => r.name == self.name,
@@ -1245,6 +1255,7 @@ impl Recorder {
                     Err(_) => told = Outcome::Kept(r.name),
                 }
                 (self.seq, self.errors) = (self.seq.max(old.seq), self.errors.max(old.errors));
+                self.declined = false; // that ride saved or kept as it is: a later one left open is resumed again
             }
             if self.file.is_none() {
                 // a name free in this copy's folder and in both saved and both discarded folders, so that the two

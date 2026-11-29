@@ -470,13 +470,13 @@ fn ride_history() {
     let stats: Vec<_> = card.stats.iter().map(|(l, v)| std::format!("{l} {}", v.as_str())).collect();
     let want = [
         "TIME 0:30".into(),
-        "KM 14.4".into(),
-        "KMH 28.8".into(),
-        "ASC 80".into(),
-        std::format!("NP {np}"),
-        "W 260".into(),
-        "HR 140".into(),
-        "MAX 140".into(),
+        "DIST KM 14.4".into(),
+        "AVG KM/H 28.8".into(),
+        "ASC M 80".into(),
+        std::format!("NP W {np}"),
+        "AVG W 260".into(),
+        "AVG HR 140".into(),
+        "MAX HR 140".into(),
         std::format!("TSS {tss}"),
         "KJ 468".into(),
     ];
@@ -618,12 +618,12 @@ fn delete_rides() {
     let ev = app.ride.start_pause();
     app.recorder(ev);
     app.press(&mut sim, Press::Long(Key::Start));
-    assert_eq!(app.notes.text.as_str(), "NOT DURING A RIDE");
+    assert_eq!(app.notes.text.as_str(), "NOT DURING A RIDE\nTRY AFTER THE RIDE");
     assert_eq!(app.screen(), Screen::Past);
     app.ride = crate::ride::Ride::default();
     app.rec.resume_pending = true;
     app.press(&mut sim, Press::Long(Key::Start));
-    assert_eq!(app.notes.text.as_str(), "NOT DURING A RIDE", "a ride waiting");
+    assert_eq!(app.notes.text.as_str(), "NOT DURING A RIDE\nTRY AFTER THE RIDE", "a ride waiting");
     assert!(file(&sim.emmc.image, "Activities/261001070000.fit").is_some());
     assert_eq!(crate::fat::write::tests::fsck(&sim.emmc.image), Ok(0));
 }

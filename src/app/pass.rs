@@ -45,7 +45,7 @@ impl App {
         if !(self.notes.ms.is_some() && alerts::Alert::is_text(self.notes.text.as_str()))
             && let Some(a) = self.alert.pop()
         {
-            self.say_as(a.text(), if a.alarm() { Banner::Alarm } else { Banner::Ride });
+            self.say_as(a.text(), if a.alarm() { Banner::Alarm } else { Banner::Warn });
             self.tones.play(&BEEP_ALERT);
         }
     }
@@ -55,17 +55,38 @@ impl App {
         for kind in Kind::ALL {
             if self.radio.ask & 1 << kind.channel() != 0
                 && let Ok(Some(id)) = nrf::ant_channel_id(b, &mut self.rx, kind.channel())
+                && self.radio.found.at(kind) != Some(id)
             {
-                *self.radio.sensors.at_mut(kind) = Sensor::Paired(id);
-                self.decoders.forget_ids(kind); // another sensor's percent and maker, if it had sent them
-                self.keep_pairing(b, kind, id);
-                let mut l = Line::<20>::new();
-                l.push_str(kind.name());
-                l.push_str(" PAIRED");
+                *self.radio.found.at_mut(kind) = Some(id);
+                let mut l = Line::<40>::new();
+                l.push_str(kind.short());
+                l.push_str(" ");
+                l.push_u32(u32::from(id.device));
+                l.push_str(" FOUND\nSTART: PAIR"); // the longest, SPD+CAD 65535, with the notes' time: 37 of 40
                 self.notice(l.as_str());
             }
         }
         self.radio.ask = 0;
+    }
+
+    /// Tests: the rider's confirm of the device a search heard, if one was.
+    #[cfg(test)]
+    pub(crate) fn confirm_found(&mut self, b: &mut impl Board, kind: Kind) {
+        if let Some(id) = self.radio.found.at(kind) {
+            self.pair_found(b, kind, id);
+        }
+    }
+
+    /// The rider confirmed the device a search heard: pair it.
+    pub(crate) fn pair_found(&mut self, b: &mut impl Board, kind: Kind, id: nrf::SensorId) {
+        *self.radio.found.at_mut(kind) = None;
+        *self.radio.sensors.at_mut(kind) = Sensor::Paired(id);
+        self.decoders.forget_ids(kind); // another sensor's percent and maker, if it had sent them
+        self.keep_pairing(b, kind, id);
+        let mut l = Line::<20>::new();
+        l.push_str(kind.name());
+        l.push_str(" PAIRED");
+        self.notice(l.as_str());
     }
 
     /// The banner's time goes on by `pass_ms`; it is drawn once, and the screen under it comes back when it goes.
@@ -81,7 +102,15 @@ impl App {
             }
             self.notes.ms = Some(ms.saturating_add(pass_ms)).filter(|&ms| ms < self.notes.kind.ms());
             if self.notes.ms.is_none() {
+                // a row's "SURE?" goes with its banner: a stray Start later must not act with no prompt shown
+                let armed = self.menu.confirm.is_some_and(|c| c != PAST_DELETE);
+                if armed {
+                    self.menu.confirm = None;
+                }
                 self.unbanner(b);
+                if armed && let Screen::Menu(m, sel) = self.screen {
+                    self.update_menu_rows(b, m, sel); // its "SURE?" goes
+                }
             }
         }
     }

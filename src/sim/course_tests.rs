@@ -92,12 +92,12 @@ fn course_ride() {
     rows.sort();
     assert_eq!(
         rows,
-        ["", "BROKEN --", "HILL 5.0 KM", "HILL 5.0 KM", "HILL GARMIN 5.0 KM", "TURNS 6.7 KM", "ZIGZAG 6.7 KM"]
+        ["", "BROKEN --", "HILL 5.0 KM FIT", "HILL 5.0 KM GPX", "HILL GARMIN 5.0 KM", "TURNS 6.7 KM", "ZIGZAG 6.7 KM"]
     );
     // the distance keeps its unit on every row (a long name is cut by the drawing, never the value)
     for i in 0..7 {
         let Some((_, value, _)) = app.menu_row(Menu::Courses, i) else { continue }; // a row past the files
-        assert!(value.as_str().ends_with(" KM") || matches!(value.as_str(), "..." | "--"), "{}", value.as_str());
+        assert!(value.as_str().contains(" KM") || matches!(value.as_str(), "..." | "--"), "{}", value.as_str());
         let Some((name, _, _)) = app.menu_row(Menu::Courses, i) else { continue };
         assert!(
             ui::LABEL.width(value.as_str()) + ui::menu_label_w(name.as_str(), value.as_str()) <= ui::NEARBY.2,
@@ -146,6 +146,34 @@ fn course_ride() {
     run(&mut sim, &mut app, 1500);
     assert_eq!(app.notes.text.as_str(), "OFF COURSE");
     run(&mut sim, &mut app, 1000);
+    // the strip keeps it, in red, with the distance, while the banner is gone
+    run(&mut sim, &mut app, 5000);
+    let a = app.plan.top.expect("the off course strip");
+    assert!(a.kind == crate::app::AheadKind::Off && a.left.abs_diff(150) <= 10, "{a:?}");
+    sim.save("course_off_strip");
+    // the recording indicator stays true under the strip: not saving shows its red cross there
+    let cell = |sim: &Sim| {
+        let x0 = ui::next_rec_x();
+        (0..14)
+            .flat_map(|dy| (0..10).map(move |dx| (dx, dy)))
+            .filter(|&(dx, dy)| sim.screen[((ui::STRIP_H - ui::LABEL.height() + dy) * W + x0 + dx) as usize] == ui::RED)
+            .count()
+    };
+    let before = cell(&sim);
+    app.strip.rec = ui::Rec::NotSaving;
+    app.update_strip(&mut sim); // as the second's pass does, before the ride state sets it again
+    assert!(app.plan.top.is_some() && app.strip_shown.rec == ui::Rec::NotSaving && cell(&sim) > 0);
+    assert_ne!(cell(&sim), before, "the cross replaced the dot");
+    app.strip.rec = ui::Rec::Running;
+    app.update_strip(&mut sim);
+    assert_eq!(cell(&sim), before);
+    app.theme = ui::theme::Theme::LIGHT;
+    app.repaint(&mut sim);
+    run(&mut sim, &mut app, 200);
+    assert!(app.plan.top.is_some(), "the strip is up in LIGHT");
+    sim.save("course_off_strip_light");
+    app.theme = ui::theme::Theme::DARK;
+    app.repaint(&mut sim);
     assert_eq!(sim.tones[tones..tones + 3], [2500, 0, 2500], "the alert's beeps");
     assert!(text(&app, OffCourse).parse::<u32>().unwrap().abs_diff(150) <= 2 && app.field_color(OffCourse) == ui::RED);
     assert_consistent(&sim, &app);
@@ -154,6 +182,8 @@ fn course_ride() {
     }
     run(&mut sim, &mut app, 1500);
     assert_eq!(app.notes.text.as_str(), "BACK ON COURSE");
+    run(&mut sim, &mut app, 5000);
+    assert!(app.plan.top.is_none(), "the strip is the status strip again");
     assert!(text(&app, OffCourse).parse::<u32>().unwrap() <= 2 && app.field_color(OffCourse) == ui::WHITE);
 
     // the climb: a banner at its start, then what is left of it
@@ -431,6 +461,7 @@ fn course_cues_ride() {
     let k = (0..list.len()).find(|&i| list.get(i).unwrap().name() == "ZIGZAG").unwrap();
     app.follow_course(k);
     run(&mut sim, &mut app, 200);
+    app.settings.map_turn = false; // the page stays where it is: this test counts the strip's pixels
     assert_eq!(app.screen(), Screen::Ride(crate::COURSE));
     let text = |app: &App| std::string::String::from(app.field_text(Field::NextTurn).as_str());
     assert_eq!(text(&app), "--", "no fix yet");
@@ -453,7 +484,7 @@ fn course_cues_ride() {
 
     // the ride to the end: every banner as it shows, where the rider is then (m), the tones
     let (tones, mut said, mut last) = (sim.tones.len(), Vec::new(), std::string::String::new());
-    let mut banner_px = Vec::new();
+    let (mut banner_px, mut strip_seen, mut shot, mut strip_px) = (Vec::new(), 0, false, Vec::new());
     let end = (app.courses.as_deref().unwrap().course.len_m() as u64 + 40) * 125;
     while sim.ms < end {
         let px = sim.pixels;
@@ -468,7 +499,33 @@ fn course_cues_ride() {
             }
         }
         last = b;
+        // the strip counts the next turn down from 300 m, on whatever page; never when the turn is farther
+        if let Some(a) = app.plan.top {
+            strip_px.push(sim.pixels - px);
+            assert!(matches!(a.kind, crate::app::AheadKind::Turn(_)) && a.left <= 300, "{a:?}");
+            strip_seen += 1;
+            if !shot && a.left <= 150 && app.notes.ms.is_none() {
+                shot = true;
+                assert_consistent(&sim, &app);
+                sim.save("course_turn_strip");
+                app.theme = ui::theme::Theme::LIGHT;
+                app.repaint(&mut sim);
+                run(&mut sim, &mut app, 200);
+                assert!(app.plan.top.is_some(), "the strip is up in LIGHT");
+                sim.save("course_turn_strip_light");
+                app.theme = ui::theme::Theme::DARK;
+                app.repaint(&mut sim);
+            }
+        }
     }
+    strip_px.sort();
+    let (med, max) = (strip_px[strip_px.len() / 2], strip_px[strip_px.len() - 1]);
+    std::println!("a half second with the turn strip up: {med} px median, {max} max");
+    assert!(med < 1000 && max < 40_000, "{med} {max}"); // the big ones are banners and the profile's moves
+    assert!(strip_seen > 10 && shot, "the strip showed the turns: {strip_seen}");
+    // at the end: COURSE DONE, once, with the tone
+    let done = said.pop().unwrap();
+    assert!(done.1.starts_with("COURSE DONE ") && done.1.ends_with(" KM"), "{done:?}");
     // past the last turn, at the end: no turn left, said as such (not "--" as off course)
     assert_eq!(text(&app), "END");
     let mut want = Vec::new();
@@ -598,6 +655,7 @@ fn climb_page_in_the_round() {
         let mut app = App::start(&mut sim, None);
         app.set_map_memory(crate::tiles::tests::memory());
         app.set_course_memory(crate::storage::course_file::tests::memory());
+        app.settings.map_turn = false; // the climb page's own paging, not the map near a turn
         if own {
             app.pages[0] = PageCfg { layout: 1, fields: [Field::Climb; 6] }.into();
         }
@@ -1294,8 +1352,36 @@ fn navigate_to_the_start() {
         run(&mut sim, &mut app, 1000);
     }
     let t = std::string::String::from(app.field_text(Field::NextTurn).as_str());
-    assert_eq!(t, "N390M", "the start is due north");
+    assert_eq!(t, "\x08390M", "the start is due north, the rider heads north: straight on");
+    // stopped, the heading is noise: the compass point
+    sim.gnss.fix = Some(0);
+    run(&mut sim, &mut app, 3000);
+    assert_eq!(app.field_text(Field::NextTurn).as_str(), "N390M");
     sim.save("course_to_start");
+    // the label says what the value is, and goes back to NEXT TURN once the course is joined (its own box redrawn)
+    app.pages[0] = PageCfg {
+        layout: 6,
+        fields: [Field::NextTurn, Field::Map, Field::Speed, Field::Time, Field::Time, Field::Time],
+    }
+    .into();
+    app.screen = Screen::Ride(0);
+    app.show(&mut sim);
+    assert!(app.to_start_now());
+    run(&mut sim, &mut app, 5000); // the banners go
+    assert_consistent(&sim, &app);
+    sim.save("course_to_start_label");
+    let label_px = |sim: &Sim| {
+        (0..ui::H).map(|y| sim.screen[(y * ui::W) as usize..((y + 1) * ui::W) as usize].to_vec()).collect::<Vec<_>>()
+    };
+    let before = label_px(&sim);
+    sim.gnss.route = Some(course_route);
+    run(&mut sim, &mut app, 8000);
+    assert!(!app.to_start_now(), "joined");
+    assert_consistent(&sim, &app);
+    // the label's own rows (under the strip and its line), in the first box: NEXT TURN is not TO START
+    let label = |v: &[Vec<u16>]| v[26..38].iter().map(|r| r[..100].to_vec()).collect::<Vec<_>>();
+    assert_ne!(label(&before), label(&label_px(&sim)), "the label changed at the join, a map in the page or not");
+    sim.save("course_joined_label");
 }
 
 /// BACK TO START in the ride menu after a ride out: a course that ends at the start, with its cues.
@@ -1540,4 +1626,308 @@ fn two_steep_pitches_both_alert() {
         on = now;
     }
     assert_eq!(said, 2, "{:?}", app.on_course().map(|(c, _)| c.descents().collect::<Vec<_>>()));
+}
+
+/// COURSES from the ride menu, in a ride: the course picked is read while the ride records (no second lost, the
+/// receiver read on time), followed and placed by the next fix; another one picked later replaces it.
+#[test]
+fn a_course_picked_in_a_ride() {
+    let mut sim = Sim::new(9, 0, 0);
+    sim.gnss.route = Some(course_route);
+    sim.emmc.image = crate::fat::tests::image();
+    let mut app = App::start(&mut sim, None);
+    app.set_map_memory(crate::tiles::tests::memory());
+    app.set_course_memory(crate::storage::course_file::tests::memory());
+    sim.gnss.fix = Some(8000);
+    app.press(&mut sim, Press::Short(Key::Start));
+    run(&mut sim, &mut app, 20_000);
+    assert!(app.courses.as_deref().unwrap().on.is_none());
+    sim.gnss.longest_gap_ms = 0;
+    let (t0, ms0) = (app.ride.timer_s(), sim.ms);
+    app.press(&mut sim, Press::Long(Key::Page));
+    to_row(&mut sim, &mut app, menu::Row::Open(Menu::Courses));
+    app.press(&mut sim, Press::Short(Key::Start));
+    assert_eq!(app.screen(), Screen::Menu(Menu::Courses, 0));
+    run(&mut sim, &mut app, 1000);
+    let pick = |sim: &mut Sim, app: &mut App, k: usize| {
+        let Screen::Menu(_, sel) = app.screen() else { panic!() };
+        for _ in 0..sel {
+            app.press(sim, Press::Short(Key::Lap));
+        }
+        for _ in 0..k {
+            app.press(sim, Press::Short(Key::Page));
+        }
+        app.press(sim, Press::Short(Key::Start));
+    };
+    let k = hill(&app);
+    pick(&mut sim, &mut app, k);
+    run(&mut sim, &mut app, 10_000);
+    let c = app.courses.as_deref().unwrap();
+    assert!(c.on.is_some() && c.at.off_m.is_some(), "followed and placed: {:?}", c.at);
+    assert_eq!(app.screen(), Screen::Ride(COURSE));
+    let wall = (sim.ms - ms0) / 1000;
+    assert!(u64::from(app.ride.timer_s() - t0) + 1 >= wall, "no second of the ride lost while the course loaded");
+    assert!(sim.gnss.longest_gap_ms <= 1200, "{} ms", sim.gnss.longest_gap_ms);
+    // another course while one is followed: it replaces it
+    let first = app.courses.as_deref().unwrap().on;
+    app.press(&mut sim, Press::Long(Key::Page));
+    to_row(&mut sim, &mut app, menu::Row::Open(Menu::Courses));
+    app.press(&mut sim, Press::Short(Key::Start));
+    run(&mut sim, &mut app, 1000);
+    let other = (0..app.courses.as_deref().unwrap().list.len())
+        .find(|&i| i != k && app.courses.as_deref().unwrap().list.get(i).is_some_and(|e| e.dist_m.is_some()))
+        .unwrap();
+    pick(&mut sim, &mut app, other);
+    run(&mut sim, &mut app, 10_000);
+    let c = app.courses.as_deref().unwrap();
+    assert!(c.on.is_some() && c.on != first, "switched");
+}
+
+/// A course picked in a ride is read only in passes where the recorder has no card work, and not at all while the
+/// save runs after END: no course point is added in a pass where a checkpoint, a start or the save is due (the
+/// guard, whatever the byte budget), the ride ends whole, and the course then loads.
+#[test]
+fn a_course_load_leaves_the_recorder_and_the_save_alone() {
+    let mut sim = Sim::new(9, 0, 0);
+    sim.gnss.route = Some(course_route);
+    sim.emmc.image = crate::fat::tests::image();
+    let mut app = App::start(&mut sim, None);
+    app.set_course_memory(crate::storage::course_file::tests::memory());
+    sim.gnss.fix = Some(8000);
+    app.press(&mut sim, Press::Short(Key::Start));
+    run(&mut sim, &mut app, 70_000); // past a checkpoint
+    app.open_courses(&mut sim);
+    run(&mut sim, &mut app, 1000);
+    app.follow_course(hill(&app));
+    // End at once, while the course is being read, then pass by pass
+    app.screen = Screen::Menu(Menu::Ride(0), 0);
+    to_row(&mut sim, &mut app, menu::Row::Ride(menu::RideRow::End));
+    app.press(&mut sim, Press::Short(Key::Start));
+    app.press(&mut sim, Press::Short(Key::Start));
+    let (mut busy, mut ended_loading) = (0, false);
+    for _ in 0..4000 {
+        let c = app.courses.as_deref().unwrap();
+        let (points, loading) = (c.course.points().len(), c.loading());
+        let rec = &app.rec;
+        let due = [&rec.full, &rec.clean].iter().any(|r| r.due() || r.pending());
+        let unsettled = !app.ride_settled();
+        ended_loading |= unsettled && loading;
+        app.step(&mut sim);
+        sim.sleep_ms(POLL_MS);
+        let after = app.courses.as_deref().unwrap().course.points().len();
+        if unsettled && due {
+            busy += 1;
+            assert_eq!(after, points, "a course read in a pass with card work due");
+        }
+    }
+    assert!(ended_loading, "the course was still loading at End");
+    assert!(app.ride_settled(), "the ride saved whole");
+    assert!(app.courses.as_deref().unwrap().on.is_some(), "the course loaded after the save");
+    assert!(busy > 0, "passes with card work were seen");
+}
+
+/// The way to the start is an arrow relative to the heading, not a compass point.
+#[test]
+fn start_arrow_follows_the_heading() {
+    use crate::course::Turn::*;
+    let t = |deg, head: i32| App::turn_toward(deg, head * 100_000);
+    assert_eq!(t(0, 0), Straight);
+    assert_eq!(t(90, 0), Right);
+    assert_eq!(t(270, 0), Left);
+    assert_eq!(t(0, 90), Left, "start north, riding east");
+    assert_eq!(t(180, 0), UTurn);
+    assert_eq!(t(45, 0), SlightRight);
+    assert_eq!(t(10, 350), Straight, "across north");
+    for d in 0..360 {
+        for h in [-1, 0, 35_999_999, 99_999_999] {
+            let _ = App::turn_toward(d, h);
+        }
+    }
+}
+
+/// What the strip shows: off course first, a turn within 100 m, the workout's step, a farther turn.
+#[test]
+fn strip_priority() {
+    use crate::app::{Ahead, AheadKind::*, pick_ahead};
+    let a = |kind, left| Some(Ahead { kind, next: 0, left, metres: true });
+    let (off, near, far, step) =
+        (a(Off, 90), a(Turn(crate::course::Turn::Left), 80), a(Turn(crate::course::Turn::Right), 250), a(Step, 5));
+    assert_eq!(pick_ahead(off, near, step), off);
+    assert_eq!(pick_ahead(None, near, step), near, "a near turn beats the step");
+    assert_eq!(pick_ahead(None, far, step), step, "the step beats a far turn");
+    assert_eq!(pick_ahead(None, far, None), far);
+    assert_eq!(pick_ahead(None, None, None), None);
+}
+
+/// A step boundary inside the turn window still shows its banner (the strip that announced a step is not this one).
+#[test]
+fn step_banner_under_a_turn_strip() {
+    use crate::app::{Ahead, AheadKind};
+    let mut sim = Sim::new(9, 0, 0);
+    let mut app = App::start(&mut sim, None);
+    let l = |app: &App| std::string::String::from(app.notes.text.as_str());
+    app.plan.top = Some(Ahead { kind: AheadKind::Turn(crate::course::Turn::Left), next: 500, left: 120, metres: true });
+    app.workout_event(crate::workout::Event::Step(1));
+    assert!(l(&app).starts_with("2/"), "{:?}", l(&app));
+}
+
+/// The countdown right-aligned in 4 cells, kilometres from 1000 m.
+#[test]
+fn off_course_count_in_km() {
+    use crate::app::{Ahead, AheadKind};
+    let c =
+        |left| std::string::String::from(Ahead { kind: AheadKind::Off, next: 0, left, metres: true }.count().as_str());
+    assert_eq!([c(120), c(990), c(1500), c(12_000), c(250_000)], ["120M", "990M", " 1KM", "12KM", "99KM"]);
+}
+
+/// The cursor moved onto a COURSES row while the lengths are still being measured: once the list has settled, the
+/// panel shows what the screenshot does.
+#[test]
+fn courses_cursor_while_measuring_matches_the_panel() {
+    for presses in 0..7 {
+        for wait in [0, 20, 60, 150, 400] {
+            let mut sim = Sim::new(9, 0, 0);
+            sim.emmc.image = crate::fat::tests::image();
+            let mut app = App::start(&mut sim, None);
+            app.set_map_memory(crate::tiles::tests::memory());
+            app.set_course_memory(crate::storage::course_file::tests::memory());
+            app.press(&mut sim, Press::Long(Key::Page));
+            to_row(&mut sim, &mut app, menu::Row::Open(Menu::Courses));
+            app.press(&mut sim, Press::Short(Key::Start));
+            for _ in 0..presses {
+                run(&mut sim, &mut app, wait);
+                app.press(&mut sim, Press::Short(Key::Page));
+            }
+            // every pass while the lengths come in, not only once the list has settled
+            for _ in 0..200 {
+                app.step(&mut sim);
+                sim.sleep_ms(10);
+                assert_consistent(&sim, &app);
+            }
+        }
+    }
+}
+
+/// With a fix, COURSES lists the nearest start first and says how far each one is; the list sorts when it opens and
+/// once its lengths are in.
+#[test]
+fn courses_sorted_by_the_way_to_their_start() {
+    let mut sim = Sim::new(9, 0, 0);
+    sim.emmc.image = crate::fat::tests::image();
+    sim.gnss.route = Some(course_route);
+    sim.gnss.fix = Some(0);
+    let mut app = App::start(&mut sim, None);
+    app.set_course_memory(crate::storage::course_file::tests::memory());
+    run(&mut sim, &mut app, 3000);
+    app.press(&mut sim, Press::Long(Key::Page));
+    to_row(&mut sim, &mut app, menu::Row::Open(Menu::Courses));
+    app.press(&mut sim, Press::Short(Key::Start));
+    run(&mut sim, &mut app, 1500);
+    let c = app.courses.as_deref().unwrap();
+    let from = c.from.expect("a fix at the sort");
+    let away: Vec<u32> = (0..c.list.len())
+        .filter_map(|i| c.list.get(i)?.start().map(|s| crate::places::dist_bearing(from, s).0))
+        .collect();
+    assert!(away.len() >= 5, "{away:?}");
+    assert!(away.windows(2).all(|w| w[0] <= w[1]), "nearest first: {away:?}");
+    let sub = app.course_sub(0, "5.0 KM");
+    assert!(sub.as_str().ends_with(" AWAY") && sub.as_str().starts_with("5.0 KM "), "{}", sub.as_str());
+    assert!(sub.as_str().len() <= 16, "{}", sub.as_str());
+    // a start 300 m away reads in km with a decimal, not in metres
+    let start = app.courses.as_deref().unwrap().list.get(0).unwrap().start().unwrap();
+    app.courses.as_deref_mut().unwrap().from = Some((start.0 + 27_000, start.1));
+    let near = app.course_sub(0, "5.0 KM");
+    assert_eq!(near.as_str(), "5.0 KM 0.3 AWAY");
+    app.courses.as_deref_mut().unwrap().from = Some(from);
+    // opened again with a length still to measure: the sort waits, and every length stays with its own file
+    let lens: Vec<_> = (0..c_len(&app)).map(|i| entry(&app, i)).collect();
+    app.courses.as_deref_mut().unwrap().list.unmeasure(0);
+    app.press(&mut sim, Press::Short(Key::Back));
+    to_row(&mut sim, &mut app, menu::Row::Open(Menu::Courses));
+    app.press(&mut sim, Press::Short(Key::Start));
+    run(&mut sim, &mut app, 1500);
+    let mut after: Vec<_> = (0..c_len(&app)).map(|i| entry(&app, i)).collect();
+    let mut before = lens;
+    before.sort();
+    after.sort();
+    assert_eq!(before, after, "each length with its own file");
+    assert_consistent(&sim, &app);
+    sim.save("courses_by_distance");
+
+    // no fix: no distance, today's order
+    let mut sim = Sim::new(9, 0, 0);
+    sim.emmc.image = crate::fat::tests::image();
+    let mut app = App::start(&mut sim, None);
+    app.set_course_memory(crate::storage::course_file::tests::memory());
+    app.press(&mut sim, Press::Long(Key::Page));
+    to_row(&mut sim, &mut app, menu::Row::Open(Menu::Courses));
+    app.press(&mut sim, Press::Short(Key::Start));
+    run(&mut sim, &mut app, 1500);
+    assert_eq!(app.course_sub(0, "5.0 KM").as_str(), "5.0 KM");
+}
+
+/// MAP AT TURN: on a page with no map, a turn within 150 m brings the map page by itself, and the rider's page comes
+/// back some seconds after the turn; not when the setting is off, nor for a rider who paged away.
+#[test]
+fn map_at_turn_comes_and_goes() {
+    for mode in 0..3 {
+        // 0: on, 1: off, 2: the rider pages away while it is up
+        let mut sim = Sim::new(9, 0, 0);
+        sim.emmc.image = crate::fat::tests::image();
+        sim.gnss.route = Some(zigzag_route);
+        let mut app = App::start(&mut sim, None);
+        app.set_map_memory(crate::tiles::tests::memory());
+        app.set_course_memory(crate::storage::course_file::tests::memory());
+        app.open_courses(&mut sim);
+        run(&mut sim, &mut app, 1000);
+        let list = &app.courses.as_deref().unwrap().list;
+        let k = (0..list.len()).find(|&i| list.get(i).unwrap().name() == "ZIGZAG").unwrap();
+        app.follow_course(k);
+        run(&mut sim, &mut app, 200);
+        app.pages[0] = PageCfg { layout: 1, fields: [Field::Speed; 6] }.into();
+        app.pages[2] = PageCfg {
+            layout: 1,
+            fields: [Field::Map, Field::Speed, Field::Time, Field::Time, Field::Time, Field::Time],
+        }
+        .into();
+        app.settings.map_turn = mode != 1;
+        sim.gnss.fix = Some(8000);
+        app.press(&mut sim, Press::Short(Key::Start));
+        (app.depth, app.screen) = (0, Screen::Ride(0));
+        app.show(&mut sim);
+        let cue = app.courses.as_deref().unwrap().course.cues()[0].at_m;
+        let to = |sim: &mut Sim, app: &mut App, m: u32| {
+            while sim.ms < u64::from(m) * 125 {
+                run(sim, app, 250);
+            }
+        };
+        to(&mut sim, &mut app, cue - 175);
+        assert_eq!(app.screen(), Screen::Ride(0), "far from the turn");
+        to(&mut sim, &mut app, cue - 120);
+        assert_eq!(app.screen(), if mode == 1 { Screen::Ride(0) } else { Screen::Ride(2) }, "mode {mode}: near");
+        if mode == 2 {
+            app.press(&mut sim, Press::Short(Key::Page));
+            let there = app.screen();
+            to(&mut sim, &mut app, cue + 300);
+            assert_ne!(there, Screen::Ride(0));
+            assert_ne!(app.screen(), Screen::Ride(0), "a rider who paged away is not sent back");
+        } else if mode == 0 {
+            to(&mut sim, &mut app, cue + 5);
+            assert_eq!(app.screen(), Screen::Ride(2), "held at the turn");
+            assert_consistent(&sim, &app);
+            sim.save("map_at_turn");
+            to(&mut sim, &mut app, cue + 300);
+            assert_eq!(app.screen(), Screen::Ride(0), "back on the rider's page");
+            assert_consistent(&sim, &app);
+        }
+    }
+}
+
+fn c_len(app: &App) -> usize {
+    app.courses.as_deref().unwrap().list.len()
+}
+
+fn entry(app: &App, i: usize) -> (std::string::String, bool, Option<u32>) {
+    let e = app.courses.as_deref().unwrap().list.get(i).unwrap();
+    (std::format!("{}{}", e.name(), e.gpx), e.measured, e.dist_m)
 }

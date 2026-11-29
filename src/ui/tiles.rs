@@ -160,6 +160,8 @@ struct Slot {
     key: (u8, u32, u32),
     feats: usize,
     used: u32,
+    /// An IGN tile whose pack entry is damaged: not drawn, and not decoded again until the slot is reused.
+    bad: bool,
 }
 
 /// The basemap: its memory, the volume, the tiles held, and what the pixel buffer holds.
@@ -168,6 +170,8 @@ pub struct Basemap {
     fat: Option<Fat>,
     /// The card or the volume failed: no basemap until the next power-up.
     failed: bool,
+    /// Views in a row that ended on a card error ([`IO_ERRORS`] latch `failed`).
+    io_errors: u8,
     /// `Zoom<z>\H` and `Zoom<z>\P` of the last zoom looked at.
     dirs: Option<(u8, Option<(File, File)>)>,
     slots: [Slot; SLOTS],
@@ -246,8 +250,9 @@ impl Basemap {
             mem: None,
             fat: None,
             failed: false,
+            io_errors: 0,
             dirs: None,
-            slots: [Slot { key: (0, 0, 0), feats: 0, used: 0 }; SLOTS],
+            slots: [Slot { key: (0, 0, 0), feats: 0, used: 0, bad: false }; SLOTS],
             tick: 0,
             drawn: None,
             map: false,
@@ -255,7 +260,7 @@ impl Basemap {
                 dir: None,
                 packs: [Pack { key: (0, 0, 0), file: None, seek: Seek::new() }; 4],
                 next: 0,
-                tiles: [Slot { key: (0, 0, 0), feats: 0, used: 0 }; RASTERS],
+                tiles: [Slot { key: (0, 0, 0), feats: 0, used: 0, bad: false }; RASTERS],
                 tick: 0,
             },
             osm: Osm { dir: None, packs: [Pack { key: (0, 0, 0), file: None, seek: Seek::new() }; 4], next: 0 },
@@ -298,9 +303,14 @@ impl Basemap {
         }
         self.stats = Stats::default();
         self.map = match self.draw(d, area, view, origin) {
-            Ok(drawn) => drawn,
-            Err(_) => {
-                self.failed = true; // the card or the volume: not again this power-up
+            Ok(drawn) => {
+                self.io_errors = 0;
+                drawn
+            }
+            Err(e) => {
+                // the card or the volume, three reads in a row: not again this power-up; a damaged file is not that
+                self.io_errors = self.io_errors.saturating_add(u8::from(e == fat::Error::Io));
+                self.failed |= self.io_errors >= IO_ERRORS;
                 false
             }
         };
@@ -314,7 +324,13 @@ impl Basemap {
             return Ok(false);
         }
         if self.fat.is_none() {
-            self.fat = Some(Fat::mount(d)?);
+            match Fat::mount(d) {
+                Ok(f) => self.fat = Some(f),
+                Err(e) => {
+                    self.failed = e != fat::Error::Io; // no volume: not again this power-up
+                    return Err(e);
+                }
+            }
         }
         let frame = Frame::new(view, origin, w, h);
         // IGN's tiles where the packs have them, stock's under them where they do not
@@ -418,7 +434,7 @@ impl Basemap {
             let Some((feats, pts)) = words.split_at_mut_checked(FEATS * 4) else { continue };
             let (feats, _) = feats.as_chunks_mut::<4>();
             if let Some(slot) = self.slots.get_mut(s) {
-                *slot = Slot { key: (0, 0, 0), feats: 0, used: self.tick };
+                *slot = Slot { key: (0, 0, 0), feats: 0, used: self.tick, bad: false };
             }
             let name = tile_name(x, y);
             let got = match (dirs, self.osm.find(fat, d, (z, x, y))) {
@@ -438,7 +454,7 @@ impl Basemap {
                 Err(_) => 0, // missing or damaged: drawn empty
             };
             if let Some(slot) = self.slots.get_mut(s) {
-                *slot = Slot { key: (z, x, y), feats, used: self.tick };
+                *slot = Slot { key: (z, x, y), feats, used: self.tick, bad: false };
             }
             self.stats.tiles_read += 1;
             if let Some(a) = at.get_mut(i) {
@@ -538,7 +554,7 @@ impl Osm {
                 let file = match fat.find(d, dir, osm::name(z, x, y).as_str()) {
                     Ok(f) => {
                         let mut h = [0u8; 16];
-                        (fat.read_at(d, &f, 0, &mut h)? == h.len() && osm::header_ok(&h, z, x, y)).then_some(f)
+                        (soft(fat.read_at(d, &f, 0, &mut h))? == h.len() && osm::header_ok(&h, z, x, y)).then_some(f)
                     }
                     Err(fat::Error::Io) => return Err(fat::Error::Io),
                     Err(_) => None,
@@ -553,8 +569,19 @@ impl Osm {
         };
         let Some(f) = file else { return Ok(None) };
         let mut e = [0u8; 16];
-        let n = fat.read_at(d, &f, osm::entry_at(x, y), &mut e)?;
+        let n = soft(fat.read_at(d, &f, osm::entry_at(x, y), &mut e))?;
         Ok(if n == e.len() { osm::entry(e, f.size).map(|e| (f, e)) } else { None })
+    }
+}
+
+/// Card errors in a row that turn the basemap off until the next power-up.
+const IO_ERRORS: u8 = 3;
+
+/// A pack read that failed on a damaged file (not the card) reads as nothing: the tile is missing, stock's shows there.
+fn soft(r: Result<usize, fat::Error>) -> Result<usize, fat::Error> {
+    match r {
+        Err(e) if e != fat::Error::Io => Ok(0),
+        r => r,
     }
 }
 
@@ -574,7 +601,7 @@ impl Ign {
         let file = match fat.find(d, dir, ign::name(z, x, y).as_str()) {
             Ok(f) => {
                 let mut h = [0u8; 16];
-                (fat.read_at(d, &f, 0, &mut h)? == h.len() && ign::header_ok(&h, z, x, y)).then_some(f)
+                (soft(fat.read_at(d, &f, 0, &mut h))? == h.len() && ign::header_ok(&h, z, x, y)).then_some(f)
             }
             Err(fat::Error::Io) => return Err(fat::Error::Io),
             Err(_) => None,
@@ -592,7 +619,7 @@ impl Ign {
         let Some(i) = self.pack(fat, d, t)? else { return Ok(None) };
         let Some(f) = self.packs.get(i).and_then(|p| p.file) else { return Ok(None) };
         let mut e = [0u8; 8];
-        let n = fat.read_at(d, &f, ign::entry_at(t.1, t.2), &mut e)?; // in the first cluster: no chain walked
+        let n = soft(fat.read_at(d, &f, ign::entry_at(t.1, t.2), &mut e))?; // in the first cluster: no chain walked
         Ok(if n == e.len() { ign::entry(e, f.size).map(|at| (i, at)) } else { None })
     }
 
@@ -647,13 +674,20 @@ impl Ign {
         // the tiles held, then the others into the slots used longest ago (not one of this view's)
         self.tick = self.tick.wrapping_add(1);
         for t in v.tiles.iter_mut().take(v.n) {
-            t.3 = self.tiles.iter().position(|s| s.key == (z, t.0, t.1));
+            t.3 = self.tiles.iter().position(|s| s.key == (z, t.0, t.1) && !s.bad);
             if let Some(s) = t.3.and_then(|s| self.tiles.get_mut(s)) {
                 s.used = self.tick;
+            }
+            if let Some(s) = self.tiles.iter_mut().find(|s| s.bad && s.key == (z, t.0, t.1)) {
+                s.used = self.tick; // a damaged tile still in view is not the first slot to be reused
             }
         }
         for k in 0..v.n {
             let Some(&(x, y, _, None)) = v.tiles.get(k) else { continue };
+            if self.tiles.iter().any(|s| s.key == (z, x, y) && s.bad) {
+                v.missing = true; // known damaged
+                continue;
+            }
             let Some((i, at)) = self.find(fat, d, (z, x, y))? else {
                 v.missing = true;
                 continue;
@@ -676,11 +710,14 @@ impl Ign {
                 return Err(fat::Error::Io);
             }
             if !whole {
-                v.missing = true; // damaged: stock's map shows there
+                v.missing = true; // damaged: stock's map shows there; remembered, not decoded at every refit
+                if let Some(slot) = self.tiles.get_mut(s) {
+                    *slot = Slot { key: (z, x, y), feats: 0, used: self.tick, bad: true };
+                }
                 continue;
             }
             if let (Some(slot), Some(t)) = (self.tiles.get_mut(s), v.tiles.get_mut(k)) {
-                *slot = Slot { key: (z, x, y), feats: 0, used: self.tick };
+                *slot = Slot { key: (z, x, y), feats: 0, used: self.tick, bad: false };
                 t.3 = Some(s);
             }
             stats.ign_tiles += 1;
@@ -1495,6 +1532,37 @@ pub(crate) mod tests {
         assert_eq!(d.1, reads, "failed: not tried again");
     }
 
+    /// A card that fails its reads while `.1` is set.
+    struct Flaky(Ram, bool);
+
+    impl Disk for Flaky {
+        fn read(&mut self, lba: u32, buf: &mut [u8]) -> Result<(), fat::Error> {
+            if self.1 { Err(fat::Error::Io) } else { self.0.read(lba, buf) }
+        }
+    }
+
+    /// Audit A3: one passing card error does not turn the map off; three views in a row do.
+    #[test]
+    fn a_passing_card_error_does_not_latch_the_map_off() {
+        let mut d = Flaky(Ram(image(), 0), true);
+        let mut b = basemap();
+        let v = View { cx: 0, cy: 0, mpp16: 48, rot: 0 };
+        b.render(&mut d, AREA, v, ORIGIN);
+        assert!(matches!(b.layer(AREA, v, ORIGIN), Layer::NoMap));
+        d.1 = false;
+        let v2 = View { cx: 9, ..v };
+        b.render(&mut d, AREA, v2, ORIGIN);
+        assert!(matches!(b.layer(AREA, v2, ORIGIN), Layer::Map(_)), "the map comes back");
+        d.1 = true;
+        for k in 0..3 {
+            b.render(&mut d, AREA, View { cx: 20 + k, ..v }, ORIGIN);
+        }
+        d.1 = false;
+        let v3 = View { cx: 99, ..v };
+        b.render(&mut d, AREA, v3, ORIGIN);
+        assert!(matches!(b.layer(AREA, v3, ORIGIN), Layer::NoMap), "three errors in a row: off");
+    }
+
     /// Tile x and y of zoom `z` at a latitude and longitude, by the OSM wiki's formula (std's floats).
     fn osm_tile(z: u8, lat: f64, lon: f64) -> (f64, f64) {
         let n = f64::from(1u32 << z);
@@ -1903,6 +1971,37 @@ pub(crate) mod tests {
             b.render(&mut Ram(img, 0), AREA, v, ORIGIN);
             assert!(matches!(b.layer(AREA, v, ORIGIN), Layer::Map(_)), "damage at {off}");
         }
+    }
+
+    /// A tile whose blob is damaged is decoded once, not again at every refit (audit A8).
+    #[test]
+    fn a_damaged_ign_tile_is_not_decoded_again() {
+        let clean = image_with_packs();
+        let mut d = Ram(clean.clone(), 0);
+        let mut fat = Fat::mount(&mut d).unwrap();
+        let f = fat.open(&mut d, "Rustfw/Maps/IGN16_1024_1023.PAK").unwrap();
+        let v = View { cx: 100, cy: 50, mpp16: 32, rot: 0 };
+        let mut img = clean.clone();
+        let mut x = 7u32;
+        for off in (8192..8192 + 8192).step_by(512) {
+            let mut s = [0u8; 512];
+            fat.read_at(&mut d, &f, off, &mut s).unwrap();
+            let k = (0..d.0.len() / 512).find(|&k| d.0[k * 512..k * 512 + 512] == s).unwrap();
+            for byte in &mut img[k * 512..k * 512 + 512] {
+                x ^= x << 13;
+                x ^= x >> 17;
+                x ^= x << 5;
+                *byte = x as u8;
+            }
+        }
+        let mut b = basemap();
+        b.render(&mut Ram(img.clone(), 0), AREA, v, ORIGIN);
+        let first = b.stats.bytes_read;
+        b.render(&mut Ram(img, 0), AREA, View { cx: 90, ..v }, ORIGIN);
+        assert!(first > 0 && b.stats.bytes_read == 0, "{first} then {:?}", b.stats);
+        // a damaged tile still in view counts as used now: it is not the first slot reused for a new tile
+        let bad: std::vec::Vec<u32> = b.ign.tiles.iter().filter(|s| s.bad).map(|s| s.used).collect();
+        assert!(!bad.is_empty() && bad.iter().all(|&u| u == b.ign.tick), "{bad:?} at {}", b.ign.tick);
     }
 
     /// A tile's files in memory.

@@ -158,6 +158,8 @@ pub struct Sim {
     pub reset_bytes: u32,
     /// Times the RTC was set.
     pub rtc_sets: u32,
+    /// Times a set was asked, taken or not (a stopped RTC refuses it).
+    pub rtc_set_tries: u32,
     /// RTC backup registers (they survive an app restart, as on the unit).
     pub backup: [u32; 32],
     /// The battery voltage the ADC sees, mV (None: the ADC did not come up), and USB power.
@@ -195,6 +197,9 @@ pub struct Sim {
     sectors_written: u64,
     /// The RTC stands at this many seconds after its start, whatever the time: for a screen hashed against a reference.
     pub frozen_s: Option<u64>,
+    /// The RTC stopped, as a backup domain loss leaves it (no LSE, RTCEN off): it reads its calendar start for ever
+    /// and refuses a set (INITF never comes), until [`Board::rtc_start`].
+    pub rtc_stopped: bool,
     /// The RTC calendar's day 0, days since 1970 (2026-10-23; 2000-01-01, RTC_DR's reset value, after a power loss).
     pub rtc_base: i32,
     /// Time paid so far per [`PAID`] category, ns; and, for the longest gap between GNSS transfers, its length and what
@@ -214,6 +219,15 @@ pub struct Sim {
     pub adc_n: u8,
     /// A channel that answers `None` (a failed conversion), or none.
     pub adc_fail: Option<u8>,
+    /// The ADC not enabled (main.rs `adc_init` timed out): every reading `None` until [`Board::adc_init`].
+    pub adc_down: bool,
+    /// Times [`Board::adc_init`] ran.
+    pub adc_inits: u32,
+    /// The next this many [`Board::adc_init`] fail (the ADC stays down).
+    pub adc_init_fails: u32,
+    /// The receiver's UTC at the simulated time 0, seconds since 1970, when the sky's time is not the RTC's less 2 h
+    /// (the RTC lost with the backup domain: the satellites still know the date).
+    pub gnss_utc: Option<i64>,
     /// The main loop's side of the board ([`LoopBoard`]: loop_model.rs).
     pub main: LoopModel,
 }
@@ -270,6 +284,10 @@ pub struct Nordic {
     pub dead: bool,
     /// A BLE command the chip refuses (NRF_ERROR_NO_MEM), as one whose configuration it lacks would.
     pub refuse: Option<u8>,
+    /// Until this time (ms) the connection-parameter and PHY updates answer NRF_ERROR_BUSY (procedures pending).
+    pub params_busy_until: u64,
+    /// A BLE command the chip takes and never answers (the caller times out). Kept over a reset.
+    pub mute: Option<u8>,
     /// The configurations of the fast link (ids 0x22, 0x23) are refused (NRF_ERROR_NO_MEM): a chip whose RAM, fixed by
     /// Bryton's app, cannot hold them. Kept over a reset.
     pub refuse_fast_cfg: bool,
@@ -1060,6 +1078,7 @@ impl Sim {
             expect_reset_bytes: false,
             reset_bytes: 0,
             rtc_sets: 0,
+            rtc_set_tries: 0,
             backup: core::array::from_fn(|i| if i == 18 { 5 << 28 | 1 << 22 } else { 0 }), // AUTO OFF off: tests idle long
             battery_mv: Some(3900),
             charger: false,
@@ -1076,6 +1095,7 @@ impl Sim {
             last_keys_ms: 0,
             sectors_written: 0,
             frozen_s: None,
+            rtc_stopped: false,
             rtc_base: crate::days_from_civil(2026, 10, 23),
             paid_ns: [0; 6],
             paid_at_gnss: [0; 6],
@@ -1089,6 +1109,10 @@ impl Sim {
             adc_calls: [0; 4],
             adc_n: 0,
             adc_fail: None,
+            adc_down: false,
+            adc_inits: 0,
+            adc_init_fails: 0,
+            gnss_utc: None,
             main: LoopModel::default(),
         }
     }
@@ -1096,10 +1120,11 @@ impl Sim {
     /// The power lost with the backup domain (a battery run flat): a unit with this card as it is (torn or whole) and
     /// its reliable-write parameters; RAM and the backup registers all zero (`RIDE_BKP` too, AUTO OFF back to its
     /// default), and the RTC, in the same backup domain (RM0399, RTC and backup registers: a backup domain reset
-    /// clears both), back to its reset values: 2000-01-01 00:00:00 (RTC_TR 0, RTC_DR 0x2101), until the GNSS sets it.
+    /// clears both), back to its reset values, 2000-01-01 00:00:00 (RTC_TR 0, RTC_DR 0x2101), and stopped until the boot
+    /// starts it (`rtc_stopped`).
     pub fn power_loss(&mut self) -> Sim {
         let mut sim = Sim::new(0, 0, 0);
-        sim.rtc_base = crate::days_from_civil(2000, 1, 1);
+        (sim.rtc_base, sim.rtc_stopped) = (crate::days_from_civil(2000, 1, 1), true);
         sim.emmc.image = core::mem::take(&mut self.emmc.image);
         (sim.emmc.rel_param, sim.emmc.rel_sectors) = (self.emmc.rel_param, self.emmc.rel_sectors);
         sim.backup = [0; 32];
@@ -1229,7 +1254,8 @@ impl Sim {
             t.hang_up();
         }
         let no_mem = self.nordic.no_mem;
-        let (dead, refuse, ant_refuse) = (self.nordic.dead, self.nordic.refuse, self.nordic.ant_refuse);
+        let (dead, refuse, ant_refuse, mute) =
+            (self.nordic.dead, self.nordic.refuse, self.nordic.ant_refuse, self.nordic.mute);
         let (die_at_ant, stays_on) = (self.nordic.die_at_ant, self.nordic.stays_on);
         let trainer = std::mem::take(&mut self.nordic.trainer);
         let meter = std::mem::take(&mut self.nordic.meter);
@@ -1245,6 +1271,7 @@ impl Sim {
             stays_on,
             dead,
             refuse,
+            mute,
             ant_refuse,
             sensors,
             trainer,
@@ -1333,7 +1360,7 @@ impl Board for Sim {
 
     fn rtc(&mut self) -> (u32, u32) {
         // the calendar from `rtc_base` (2026-10-23, or 2000-01-01 after a power loss) at the start; the day rolls over
-        let t = self.start_s + self.frozen_s.unwrap_or(self.ms / 1000);
+        let t = self.start_s + if self.rtc_stopped { 0 } else { self.frozen_s.unwrap_or(self.ms / 1000) };
         let (y, mo, d) = crate::civil_from_days(self.rtc_base + (t / 86400) as i32);
         let t = t % 86400;
         let tr = to_bcd(t / 3600) << 16 | to_bcd(t / 60 % 60) << 8 | to_bcd(t % 60);
@@ -1341,12 +1368,25 @@ impl Board for Sim {
     }
 
     fn rtc_set(&mut self, tr: u32, dr: u32) {
+        self.rtc_set_tries += 1;
+        if self.rtc_stopped {
+            return;
+        }
         let ((h, m, s), (y, mo, d)) = (rtc_time_from_tr(tr), crate::rtc_date_from_dr(dr));
         let days = i64::from(crate::days_from_civil(y, mo, d) - self.rtc_base);
         let t = days * 86400 + i64::from(h) * 3600 + i64::from(m) * 60 + i64::from(s);
         assert!(t >= (self.ms / 1000) as i64, "the simulated clock starts on its base day");
         self.start_s = t as u64 - self.ms / 1000;
         self.rtc_sets += 1;
+    }
+
+    fn rtc_running(&mut self) -> bool {
+        !self.rtc_stopped
+    }
+
+    /// Counts on from the calendar's start, the seconds since the power-up (the boot's) skipped.
+    fn rtc_start(&mut self) {
+        self.rtc_stopped = false;
     }
 
     /// A delay inside the work is a wait the app's clock must count ([`Board::waited_us`]), when
@@ -1421,7 +1461,7 @@ impl Board for Sim {
         }
         self.adc_n = self.adc_n.saturating_add(1);
         // VDDA 3.3 V: VREFINT reads its calibration value; the pin sees the battery through the divider by 1.5
-        if self.adc_fail == Some(channel) {
+        if self.adc_down || self.adc_fail == Some(channel) {
             return None;
         }
         let mv = self.battery_mv?;
@@ -1430,6 +1470,16 @@ impl Board for Sim {
 
     fn vrefint_cal(&mut self) -> u16 {
         24_000
+    }
+
+    fn adc_init(&mut self) -> bool {
+        self.adc_inits += 1;
+        if self.adc_init_fails > 0 {
+            self.adc_init_fails -= 1;
+            return false;
+        }
+        self.adc_down = false;
+        true
     }
 
     fn gnss_power(&mut self, on: bool) {
@@ -1453,7 +1503,10 @@ impl Board for Sim {
         self.paid_at_gnss = self.paid_ns;
         let (tr, dr) = self.rtc();
         let ((h, m, s), (y, mo, d)) = (rtc_time_from_tr(tr), crate::rtc_date_from_dr(dr));
-        let utc = crate::epoch_s((y, mo, d, h, m, s)) - 2 * 3600; // the RTC runs on UTC + 2 h
+        let utc = match self.gnss_utc {
+            Some(t0) => t0 + (self.ms / 1000) as i64,
+            None => crate::epoch_s((y, mo, d, h, m, s)) - 2 * 3600, // the RTC runs on UTC + 2 h
+        };
         self.gnss.transfer(self.ms, utc, buf);
     }
 
@@ -1651,6 +1704,8 @@ mod stock_tests;
 mod stop_tests;
 #[cfg(test)]
 mod storage_tests;
+#[cfg(test)]
+mod task_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

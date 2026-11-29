@@ -40,7 +40,7 @@ pub enum Menu {
     Storage,
     /// The ride menu, Page held while a ride records or is paused, over ride page `n` ([`OVERVIEW`] from the
     /// overview): RESUME or PAUSE, END RIDE, WORKOUT and COURSE while one runs, BRIGHTNESS, SENSORS, EDIT THIS PAGE,
-    /// ALL SETTINGS (the main menu). Rows that do not apply are not shown.
+    /// MAIN MENU (the home menu). Rows that do not apply are not shown.
     Ride(usize),
     /// The workout running ([`menu::WORKOUT_NOW`]).
     WorkoutNow,
@@ -185,15 +185,18 @@ impl App {
                     (Row::Ride(RideRow::End), true),
                     (Row::Open(Menu::WorkoutNow), self.workout_running()),
                     (Row::Open(Menu::CourseNow), self.page_on(COURSE)),
+                    // pick or switch a course in a ride (a virtual ride picks through RIDE A COURSE)
+                    (Row::Open(Menu::Courses), self.courses.is_some() && !self.indoors()),
+                    (Row::Open(Menu::Workouts), true),
+                    (Row::Open(Menu::Sensors), true),
+                    (Row::Set(menu::Setting::Light), true),
                     (Row::Open(Menu::Climbs), self.climbs_done.len() > 0), // once one is done
                     (Row::Ride(RideRow::BackToStart), self.track.points().len() >= 2),
                     (Row::Ride(RideRow::Trainer), self.trainer_on()),
+                    (Row::Ride(RideRow::Curve), self.power_paired()),
                     (Row::Ride(RideRow::Indoor), true),
-                    (Row::Set(menu::Setting::Light), true),
-                    (Row::Open(Menu::Sensors), true),
                     // the course page has no settings; no page edited while recording (UI review 2, 5.2 point 8)
                     (Row::Open(Menu::Page(n)), n <= OVERVIEW && self.ride.state() != ride::State::Running),
-                    (Row::Ride(RideRow::Curve), self.power_paired()),
                     // stopped only: a tap acts at once then (a row more scrolls the menu under a second tap)
                     (Row::SavePlace, !self.ride.moving()),
                     (Row::Open(Menu::Main), true),
@@ -486,8 +489,14 @@ impl App {
                 match (self.ant, self.radio.sensors.get(k)?) {
                     (false, _) => value.push_str(if self.ble.is_some() { "NO KEY" } else { "NO BLE" }),
                     (true, _) if kind.network() == 1 && !self.di2 => value.push_str("NO KEY"),
-                    (true, Sensor::Off) => value.push_str("OFF"),
-                    (true, Sensor::Search) => value.push_str("SEARCHING"),
+                    (true, Sensor::Off) => value.push_str("ADD"),
+                    (true, Sensor::Search) => match self.radio.found.at(kind) {
+                        Some(id) => {
+                            value.push_u32(u32::from(id.device));
+                            value.push_str(" OK?");
+                        }
+                        None => value.push_str("SEARCHING"),
+                    },
                     // heard lately: connected; paired but silent: looked for again
                     (true, Sensor::Paired(_)) => {
                         let heard = self.radio.heard(kind);
@@ -586,7 +595,7 @@ impl App {
                 push_hm(&mut value, self.plan.workout.total_s());
                 color = ui::GREEN;
             }
-            Row::RideCourse => value.push_str("SIM"),
+            Row::RideCourse => {}
             Row::RampTest => {
                 value.push_str("FTP ");
                 value.push_u32(u32::from(self.settings.ftp));
@@ -723,6 +732,13 @@ impl App {
                 if matches!(row, Some(menu::Row::Past(_))) {
                     return ui::draw_workout_row(c, slot, (label.as_str(), value.as_str()), i == sel, &[], false);
                 }
+                // a course: its name over its length, the whole name to tell the courses apart; a tick marks the one
+                // followed (green alone is no mark for a colour-blind rider)
+                if let Some(menu::Row::Course(k)) = row {
+                    let on = color == ui::GREEN;
+                    let sub = self.course_sub(k, value.as_str());
+                    return ui::draw_workout_row(c, slot, (label.as_str(), sub.as_str()), i == sel, &[], on);
+                }
                 ui::draw_menu_row(c, slot, label.as_str(), value.as_str(), color, i == sel && !inert);
                 if let Some(menu::Row::Edit(r @ (menu::EditRow::SplitAcross | menu::EditRow::SplitDown))) =
                     self.row(menu, i)
@@ -755,7 +771,7 @@ impl App {
                 let cut = ui::menu_label_w(label.as_str(), value.as_str()) < ui::menu_label_w(label.as_str(), "");
                 // the two-line rows are drawn whole: their value and colour are part of the head
                 let sensor = matches!(self.row(menu, i), Some(menu::Row::Sensor(_)));
-                let workout = sensor || matches!(self.row(menu, i), Some(menu::Row::Workout(_)));
+                let workout = sensor || matches!(self.row(menu, i), Some(menu::Row::Workout(_) | menu::Row::Course(_)));
                 if let Some(menu::Row::Sensor(k)) = self.row(menu, i)
                     && let Some(&kind) = Kind::ALL.get(k)
                 {
@@ -769,7 +785,10 @@ impl App {
                 if with_value || cut || workout {
                     eat(value.as_str().as_bytes());
                 }
-                if with_value || sensor || value.as_str().is_empty() {
+                if let Some(menu::Row::Course(k)) = self.row(menu, i) {
+                    eat(self.course_sub(k, "").as_str().as_bytes());
+                }
+                if with_value || workout || value.as_str().is_empty() {
                     eat(&color.to_le_bytes());
                 }
                 eat(&[u8::from(i == sel)]);
@@ -857,7 +876,7 @@ impl App {
             }
             Some(Row::OldRide(k)) => self.read_old_ride(k),
             Some(Row::Storage(_)) => {}
-            Some(Row::Ride(r)) => self.activate_ride(r),
+            Some(Row::Ride(r)) => self.activate_ride(r, menu, sel),
             Some(Row::Past(n)) => {
                 let Some(&r) = self.stock.index.get(n) else { return };
                 self.past.start(&r, self.settings.ftp, self.settings.imperial); // read over the next passes (App::step_past)
@@ -1002,7 +1021,7 @@ impl App {
             }
             // a set's page list: the editor works on that set (while a ride is open, on the ride's own only)
             Menu::PageList(set) if self.ride.state() != ride::State::Idle && set != self.ride_profile().page_set() => {
-                self.say("THE RIDE'S SET")
+                self.say("THE RIDE'S SET\nOPEN THAT ONE")
             }
             m => {
                 if let Menu::PageList(set) = m {
@@ -1017,7 +1036,7 @@ impl App {
     }
 
     /// Select on a row of the ride menu that acts on the ride, the workout or the course.
-    fn activate_ride(&mut self, r: menu::RideRow) {
+    fn activate_ride(&mut self, r: menu::RideRow, menu: Menu, sel: usize) {
         use menu::RideRow;
         match r {
             RideRow::Pause => {
@@ -1041,6 +1060,9 @@ impl App {
                 self.leave_menus();
             }
             RideRow::StopWorkout => {
+                if !self.confirmed(menu, sel, "STOP WORKOUT") {
+                    return;
+                }
                 if self.ramp_running() {
                     self.finish_ramp(); // the cool-down plays, the result shows
                 } else {
@@ -1050,6 +1072,9 @@ impl App {
                 self.leave_menus();
             }
             RideRow::StopCourse => {
+                if !self.confirmed(menu, sel, "STOP FOLLOWING") {
+                    return;
+                }
                 self.stop_course();
                 self.leave_menus();
             }
@@ -1058,6 +1083,10 @@ impl App {
                 self.leave_menus();
             }
             RideRow::BackToStart => {
+                // a course followed would be replaced: ask first
+                if self.page_on(COURSE) && !self.confirmed(menu, sel, "REPLACE COURSE") {
+                    return;
+                }
                 self.back_to_start();
                 self.leave_menus();
             }
@@ -1069,7 +1098,7 @@ impl App {
     }
 
     /// A number setting's editing ended: what follows from it (BORN gives MAX HR, a MAX HR by hand is no longer the age's).
-    pub(crate) fn setting_edited(&mut self, s: menu::Setting) {
+    pub(crate) fn setting_edited(&mut self, s: menu::Setting, max_hr_before: u16) {
         match s {
             menu::Setting::BirthYear => match self.settings.max_hr_from_age(self.date.0) {
                 None if self.settings.birth_year > 0 => self.say("SET THE CLOCK"),
@@ -1082,9 +1111,15 @@ impl App {
                 }
                 _ => {}
             },
-            menu::Setting::MaxHr => self.settings.max_hr_age = false, // set by hand: no longer the age's
+            menu::Setting::MaxHr if self.settings.max_hr != max_hr_before => self.settings.max_hr_age = false, // by hand
             _ => {}
         }
+    }
+
+    /// FTP, max HR and LTHR score the whole ride (TSS, zone times): not edited while one is open, as the bike is not.
+    pub(crate) fn frozen_in_ride(&self, s: menu::Setting) -> bool {
+        matches!(s, menu::Setting::Ftp | menu::Setting::MaxHr | menu::Setting::Lthr)
+            && self.ride.state() != ride::State::Idle
     }
 
     /// Select on a setting: a number starts or ends its editing, a choice cycles.
@@ -1092,8 +1127,15 @@ impl App {
         if !self.menu.editing && s != menu::Setting::Altitude && !self.settings_ready(b) {
             return;
         }
+        if !self.menu.editing && self.frozen_in_ride(s) {
+            self.say("NOT DURING A RIDE\nTRY AFTER THE RIDE");
+            return;
+        }
         if s.number().is_some() {
             self.menu.editing = !self.menu.editing;
+            if self.menu.editing {
+                self.menu.max_hr_start = self.settings.max_hr;
+            }
             if self.menu.editing && s == menu::Setting::Altitude {
                 match self.screen {
                     Screen::Menu(Menu::Place(k), _) => self.place_alt_edit_start(k), // the place's altitude
@@ -1101,7 +1143,7 @@ impl App {
                 }
             }
             if !self.menu.editing {
-                self.setting_edited(s);
+                self.setting_edited(s, self.menu.max_hr_start);
                 self.save_misc(b);
             }
         } else if matches!(s, menu::Setting::Theme | menu::Setting::DayTheme | menu::Setting::NightTheme) {
@@ -1130,6 +1172,14 @@ impl App {
         self.show(b);
     }
 
+    /// Back on a sensor row whose search heard a device: refused, the search stops. False: nothing to refuse.
+    pub(crate) fn cancel_found(&mut self, b: &mut impl Board, menu: Menu, sel: usize) -> bool {
+        let Some(menu::Row::Sensor(k)) = self.row(menu, sel) else { return false };
+        let Some(&kind) = Kind::ALL.get(k).filter(|&&kind| self.radio.found.at(kind).is_some()) else { return false };
+        self.set_sensor(b, kind, Sensor::Off);
+        self.radio.found.at(kind).is_none() // set_sensor gave up (a close failed, a restart owed): Back closes the menu
+    }
+
     /// Select on an ANT+ sensor: pair, stop, search again, forget.
     fn activate_sensor(&mut self, b: &mut impl Board, menu: Menu, sel: usize, k: usize) {
         let Some(&kind) = Kind::ALL.get(k).filter(|_| self.ant) else { return };
@@ -1139,7 +1189,10 @@ impl App {
         let heard = self.radio.heard(kind);
         match self.radio.sensors.get(k).copied() {
             Some(Sensor::Off) => self.set_sensor(b, kind, Sensor::Search),
-            Some(Sensor::Search) => self.set_sensor(b, kind, Sensor::Off),
+            Some(Sensor::Search) => match self.radio.found.at(kind) {
+                Some(id) => self.pair_found(b, kind, id),
+                None => self.set_sensor(b, kind, Sensor::Off),
+            },
             // paired but silent: Select searches for it again now (not after its rest); Select once more
             // forgets it
             Some(Sensor::Paired(id)) if !heard && self.menu.confirm != Some((menu, sel)) => {

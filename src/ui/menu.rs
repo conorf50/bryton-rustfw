@@ -128,6 +128,8 @@ pub enum Setting {
     ClimbsMedium,
     /// CLIMB PAGE (BIKE): the climb page is on or off (off, it is skipped in the paging).
     ClimbPage,
+    /// MAP AT TURN (DISPLAY): a followed course shows the map page by itself when a turn is near, on or off.
+    MapTurn,
     /// QUICK STATUS (PAGES): a tap on a plain field of a ride page opens the overlay, on or off.
     QuickStatus,
     /// DATE FORMAT (DISPLAY): D/M/Y, M/D/Y or Y-M-D.
@@ -317,6 +319,7 @@ impl Setting {
             Setting::TimeZone => "ZONE",
             Setting::DaylightSaving => "SUMMER TIME",
             Setting::MapUp => "MAP",
+            Setting::MapTurn => "MAP AT TURN",
             Setting::PowerMatch => "POWER MATCH",
             Setting::GnssSystems => "GNSS",
             Setting::BatterySaver => "BATT SAVER",
@@ -586,7 +589,7 @@ pub enum Row {
     WorkoutStart,
     /// The FTP ramp test (ramp.rs, app/ramp.rs): Select starts it, with a trainer heard.
     RampTest,
-    /// RIDE A COURSE (app/courses.rs): Select lists the courses; the one picked is ridden on the trainer.
+    /// TRAINER COURSE (app/courses.rs): Select lists the courses; the one picked is ridden on the trainer.
     RideCourse,
     /// Step `n` of the workout shown: Select starts the workout from it.
     Step(usize),
@@ -613,7 +616,7 @@ impl Row {
     pub fn label(self) -> Option<&'static str> {
         use RideRow as R;
         Some(match self {
-            Row::Open(Menu::Main) => "ALL SETTINGS",
+            Row::Open(Menu::Main) => "MAIN MENU",
             Row::Open(Menu::Page(crate::OVERVIEW)) => "OVERVIEW",
             Row::Open(Menu::Page(crate::QUICK)) => "QUICK FIELDS",
             Row::Open(Menu::Page(_)) => return None,
@@ -661,7 +664,7 @@ impl Row {
             Row::Stock(r) => r.label(),
             Row::WorkoutStart => "START",
             Row::RampTest => "RAMP TEST",
-            Row::RideCourse => "RIDE A COURSE",
+            Row::RideCourse => "TRAINER COURSE",
             Row::Phone(r) => r.label(),
             Row::Pick(field) => field.label(),
             Row::Ride(r) => match r {
@@ -874,16 +877,18 @@ pub const FITNESS: [StockRow; 20] = {
     ]
 };
 
-/// The main menu (off a ride): what to ride (workouts, courses, segments), what was ridden, then the set-up; seven rows, the list scrolls.
-pub const MAIN: [Row; 8] = [
+/// The main menu (off a ride): what to ride (workouts, courses, places), what was ridden, the pages and the
+/// settings fill the six rows that show; the list scrolls to the rest (2026-11-11: PLACES and SETTINGS were below).
+pub const MAIN: [Row; 9] = [
     Row::Open(Menu::Workouts),
     Row::Open(Menu::Courses),
-    Row::Open(Menu::Segments),
+    Row::Open(Menu::Places),
     Row::Open(Menu::History),
     Row::Open(Menu::Pages),
-    Row::Open(Menu::Sensors),
     Row::Open(Menu::Settings),
-    Row::Open(Menu::Places),
+    Row::Open(Menu::Phone),
+    Row::Open(Menu::Sensors),
+    Row::Open(Menu::Segments),
 ];
 
 /// PAGES: one list per profile's set, then the settings of the pages and the quick overlay's fields.
@@ -960,7 +965,7 @@ pub const ALERTS: [Row; 16] = [
 ];
 
 /// DISPLAY: the backlight, the touch panel, the font, the power the workout gauge shows.
-pub const DISPLAY: [Row; 14] = [
+pub const DISPLAY: [Row; 15] = [
     Row::Set(Setting::Light),
     Row::Set(Setting::LightOff),
     Row::Set(Setting::Touch),
@@ -973,6 +978,7 @@ pub const DISPLAY: [Row; 14] = [
     Row::Set(Setting::TimeZone),
     Row::Set(Setting::DaylightSaving),
     Row::Set(Setting::MapUp),
+    Row::Set(Setting::MapTurn),
     Row::Set(Setting::Temp),
     Row::Set(Setting::Sound),
 ];

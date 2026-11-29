@@ -142,6 +142,10 @@ fn pairs_sensors_from_the_menu() {
     }
     app.press(&mut sim, Press::Short(Key::Start)); // speed + cadence: search
     run(&mut sim, &mut app, 3000);
+    assert_eq!(sim.backup[Kind::Hr.backup()], 0, "heard, not paired before the confirm");
+    app.confirm_found(&mut sim, Kind::Hr);
+    app.confirm_found(&mut sim, Kind::SpeedCadence);
+    run(&mut sim, &mut app, 3000);
     assert_eq!(sim.backup[Kind::Hr.backup()], STRAP.to_word(), "strap paired and kept");
     assert_eq!(sim.backup[Kind::SpeedCadence.backup()], SensorId { device: 555, trans: 0xf1 }.to_word());
     assert_consistent(&sim, &app);
@@ -187,6 +191,11 @@ fn keeps_the_paired_sensor_until_forgotten() {
     assert_eq!(closes(&sim), 2, "closed");
     assert_eq!(sim.backup[Kind::Hr.backup()], 0, "forgotten");
     app.press(&mut sim, Press::Short(Key::Start));
+    run(&mut sim, &mut app, 1000);
+    assert_eq!(sim.backup[Kind::Hr.backup()], 0, "heard, asked, not paired");
+    assert_eq!(app.menu_row(Menu::Sensors, 0).unwrap().1.as_str(), "999 OK?");
+    sim.save("sensor_confirm");
+    app.press(&mut sim, Press::Short(Key::Start)); // the rider confirms
     run(&mut sim, &mut app, 1000);
     assert_eq!(sim.backup[Kind::Hr.backup()], SensorId { device: 999, trans: 0xf1 }.to_word(), "paired anew");
 }
@@ -361,7 +370,7 @@ pub(super) fn built_in_row(app: &App, i: usize) -> std::string::String {
 }
 
 /// The way from menu `from` to `row`, by the rows the app shows (the first found, at most 5 menus down; the main
-/// menu walked into only from the ride menu, as ALL SETTINGS): each menu on the way and the row chosen in it.
+/// menu walked into only from the ride menu, as MAIN MENU): each menu on the way and the row chosen in it.
 pub(crate) fn path_to(app: &App, from: Menu, row: menu::Row) -> Option<Vec<(Menu, usize)>> {
     fn walk(app: &App, from: Menu, row: menu::Row, depth: usize) -> Option<Vec<(Menu, usize)>> {
         for i in 0..app.rows(from) {
@@ -469,7 +478,7 @@ fn menu_tree_reaches_everything() {
         let page_row = matches!(row, Row::Layout(_) | Row::EditPage(_) | Row::Field(..));
         assert!(d <= 3 + usize::from(page_row), "{row:?}: {d} levels down");
     }
-    assert_eq!(level(Row::Phone(PhoneRow::Forget)), Some(3), "SENSORS > PHONE");
+    assert_eq!(level(Row::Phone(PhoneRow::Forget)), Some(2), "MENU > PHONE (it is on MAIN)");
     // the readings (diagnostics, nothing to set): under SYSTEM
     for r in menu::BUILT_IN.iter().chain(&menu::GPS) {
         assert_eq!(level(Row::Read(*r)), Some(4), "{r:?}: MENU > SETTINGS > SYSTEM > ...");
@@ -478,7 +487,7 @@ fn menu_tree_reaches_everything() {
     for m in [Menu::Workouts, Menu::Courses, Menu::History, Menu::Stock] {
         assert!(menus.iter().any(|&(x, _)| x == m), "{m:?} reached");
     }
-    assert_eq!(menu::MAIN.len(), ui::MENU_ROWS + 2, "the main menu: a screen, then SETTINGS and PLACES scroll in");
+    assert_eq!(menu::MAIN.len(), ui::MENU_ROWS + 3, "the main menu: a screen, then three more scroll in");
     // whole on the row: label and value side by side, numbers at the end of their range, and edited
     let whole = |label: &str, value: &str| {
         assert!(ui::LABEL.width(label) <= ui::menu_label_w(label, value), "{label} {value}: the label cut");
@@ -516,7 +525,10 @@ fn menu_tree_reaches_everything() {
         if app.screen() != Screen::Menu(m, 0) {
             // COURSES and PLACES without a card: said, not opened
             let said = (m, app.notes.text.as_str());
-            assert!(matches!(said, (Menu::Courses, "NO COURSE") | (Menu::Places, "PLACES NOT READ")), "{said:?}");
+            assert!(
+                matches!(said, (Menu::Courses, "NO COURSE\nSEND ONE FROM APP") | (Menu::Places, "PLACES NOT READ")),
+                "{said:?}"
+            );
             while app.screen() != Screen::Main {
                 app.press(&mut sim, Press::Short(Key::Back));
             }
@@ -576,7 +588,7 @@ fn labels(app: &App) -> Vec<std::string::String> {
 /// on the course page. Each row acts: PAUSE stays (RESUME then, and END RIDE under it), RESUME goes back to the page,
 /// BRIGHTNESS changes in place, NEXT STEP, STOP WORKOUT and STOP FOLLOWING act and go back to riding, END RIDE
 /// pauses and opens the end-ride screen (RESUME back to the page, SAVE the ride's card). SENSORS, EDIT THIS PAGE and
-/// ALL SETTINGS open their menus; Back goes up one level at a time; no wrap. Screenshots: ride_menu,
+/// MAIN MENU open their menus; Back goes up one level at a time; no wrap. Screenshots: ride_menu,
 /// ride_menu_paused, ride_menu_workout.
 #[test]
 fn ride_menu() {
@@ -594,8 +606,12 @@ fn ride_menu() {
     assert_eq!(app.screen(), Screen::Ride(0));
     hold_page(&mut sim, &mut app);
     assert_eq!(app.screen(), Screen::Menu(Menu::Ride(0), 0));
-    let base = ["PAUSE", "END RIDE", "INDOOR", "BRIGHTNESS", "SENSORS", "ALL SETTINGS"];
-    assert_eq!(labels(&app), base, "no workout, no course: their rows not shown; no page edited while recording");
+    let base = ["PAUSE", "END RIDE", "COURSES", "WORKOUTS", "SENSORS", "BRIGHTNESS", "INDOOR", "MAIN MENU"];
+    assert_eq!(
+        labels(&app),
+        base,
+        "no workout, no course: their rows not shown (COURSES picks one); no page edited while recording"
+    );
     run(&mut sim, &mut app, 1100);
     assert_consistent(&sim, &app);
     sim.save("ride_menu");
@@ -604,9 +620,9 @@ fn ride_menu() {
     // BRIGHTNESS: in place
     to_row(&mut sim, &mut app, Row::Set(Setting::Light));
     app.press(&mut sim, Press::Short(Key::Start));
-    assert_eq!((sim.light_level, app.screen()), (100, Screen::Menu(Menu::Ride(0), 3)), "AUTO by default, then 100 %");
-    // SENSORS, ALL SETTINGS: their menus, Back to the ride menu's row, then to the page
-    for (row, m, at) in [(Row::Open(Menu::Sensors), Menu::Sensors, 4), (Row::Open(Menu::Main), Menu::Main, 5)] {
+    assert_eq!((sim.light_level, app.screen()), (100, Screen::Menu(Menu::Ride(0), 5)), "AUTO by default, then 100 %");
+    // SENSORS, MAIN MENU: their menus, Back to the ride menu's row, then to the page
+    for (row, m, at) in [(Row::Open(Menu::Sensors), Menu::Sensors, 4), (Row::Open(Menu::Main), Menu::Main, 7)] {
         back(&mut sim, &mut app, 1);
         hold_page(&mut sim, &mut app);
         to_row(&mut sim, &mut app, row);
@@ -630,7 +646,7 @@ fn ride_menu() {
     app.press(&mut sim, Press::Short(Key::Start));
     assert_eq!((app.ride.state(), app.screen()), (ride::State::Running, Screen::Ride(0)));
 
-    // a workout from ALL SETTINGS > WORKOUTS: WORKOUT > NEXT STEP, STOP WORKOUT
+    // a workout from MAIN MENU > WORKOUTS: WORKOUT > NEXT STEP, STOP WORKOUT
     hold_page(&mut sim, &mut app);
     to_row(&mut sim, &mut app, Row::Open(Menu::Workouts));
     app.press(&mut sim, Press::Short(Key::Start));
@@ -655,13 +671,15 @@ fn ride_menu() {
     hold_page(&mut sim, &mut app);
     to_row(&mut sim, &mut app, Row::Ride(RideRow::StopWorkout));
     app.press(&mut sim, Press::Short(Key::Start));
+    assert!(app.notes.text.as_str().starts_with("STOP "), "asks first: {:?}", app.notes.text.as_str());
+    app.press(&mut sim, Press::Short(Key::Start));
     assert_eq!(
         (app.plan.player.is_none(), app.screen(), app.notes.text.as_str()),
         (true, Screen::Ride(0), "WORKOUT STOPPED")
     );
     assert_eq!(app.ride.state(), ride::State::Running, "the ride goes on");
 
-    // a course from ALL SETTINGS > COURSES: on its page, COURSE > STOP FOLLOWING, and no EDIT THIS PAGE
+    // a course from MAIN MENU > COURSES: on its page, COURSE > STOP FOLLOWING, and no EDIT THIS PAGE
     hold_page(&mut sim, &mut app);
     to_row(&mut sim, &mut app, Row::Open(Menu::Courses));
     app.press(&mut sim, Press::Short(Key::Start));
@@ -674,8 +692,13 @@ fn ride_menu() {
     assert_eq!((app.screen(), app.notes.text.as_str()), (Screen::Ride(COURSE), "COURSE ON"));
     hold_page(&mut sim, &mut app);
     assert_eq!(app.screen(), Screen::Menu(Menu::Ride(COURSE), 0));
-    assert_eq!(labels(&app), ["PAUSE", "END RIDE", "COURSE", "INDOOR", "BRIGHTNESS", "SENSORS", "ALL SETTINGS"]);
+    assert_eq!(
+        labels(&app),
+        ["PAUSE", "END RIDE", "COURSE", "COURSES", "WORKOUTS", "SENSORS", "BRIGHTNESS", "INDOOR", "MAIN MENU"]
+    );
     to_row(&mut sim, &mut app, Row::Ride(RideRow::StopCourse));
+    app.press(&mut sim, Press::Short(Key::Start));
+    assert!(app.notes.text.as_str().starts_with("STOP "), "asks first: {:?}", app.notes.text.as_str());
     app.press(&mut sim, Press::Short(Key::Start));
     assert!(app.courses.as_deref().unwrap().on.is_none(), "not followed");
     assert_eq!((app.screen(), app.notes.text.as_str()), (Screen::Ride(0), "COURSE OFF"), "its page gone: the first");
@@ -813,4 +836,123 @@ fn date_rows_fit_in_each_format() {
         label.push_str(" 23:59");
         assert!(ui::LABEL.width(label.as_str()) <= ui::W - 8 - 4 - 20 - 2, "{f:?}");
     }
+}
+
+/// A ride paused while its power meter is out of range: the meter's channel rests after its searches time out (60,
+/// 120, 240 s), and when the ride resumes the channel must search again at once, as a ride's Start does. Measured on
+/// the unit 2026-11-11: power came back about 190 s after the restart, inside a 240 s rest.
+#[test]
+fn a_resumed_ride_searches_the_power_meter_at_once() {
+    fn power(_t: u64) -> [u8; 8] {
+        [0x10, 1, 0xff, 85, 0, 0, 210, 0]
+    }
+    let mut sim = Sim::new(9, 0, 0);
+    sim.backup[Kind::Power.backup()] = Kind::Power.to_word(SensorId { device: 7, trans: 5 });
+    sim.nordic.sensors.push(AntSensor { device_type: 0x0b, id: 7, data: power, network: 0, ack: &[] });
+    let mut app = App::start(&mut sim, Some(KEY));
+    run(&mut sim, &mut app, 5000);
+    assert_eq!(app.live.get(Metric::Power), Some(210), "heard");
+    app.start_pause(); // the ride starts
+    run(&mut sim, &mut app, 2000);
+    app.start_pause(); // paused
+    run(&mut sim, &mut app, 1000);
+    let meter = sim.nordic.sensors.pop().expect("the meter");
+    run(&mut sim, &mut app, 400_000); // silent: three timed-out searches, the last rest (240 s) under way
+    assert_eq!(app.live.get(Metric::Power), None, "lost");
+    sim.nordic.sensors.push(meter);
+    app.start_pause(); // resumed
+    let t0 = sim.ms;
+    while app.live.get(Metric::Power).is_none() && sim.ms < t0 + 200_000 {
+        run(&mut sim, &mut app, 250);
+    }
+    let back = sim.ms - t0;
+    assert!(back <= 10_000, "power back {back} ms after the resume");
+}
+
+/// The sensors menu with a strap of device number `id` near and its HR row searching, `pages` rows down.
+fn searching_unit(id: u16, pages: usize) -> (Sim, App) {
+    let mut sim = Sim::new(9, 0, 0);
+    sim.nordic.sensors.push(AntSensor { device_type: 0x78, id, data: hr72, network: 0, ack: &[] });
+    sim.nordic.sensors.push(AntSensor { device_type: 0x79, id, data: spd_cad, network: 0, ack: &[] });
+    sim.classic_pages();
+    let mut app = App::start(&mut sim, Some(KEY));
+    app.press(&mut sim, Press::Long(Key::Page));
+    to_row(&mut sim, &mut app, menu::Row::Open(Menu::Sensors));
+    app.press(&mut sim, Press::Short(Key::Start));
+    for _ in 0..pages {
+        app.press(&mut sim, Press::Short(Key::Page));
+    }
+    app.press(&mut sim, Press::Short(Key::Start)); // search
+    run(&mut sim, &mut app, 2000);
+    (sim, app)
+}
+
+/// Audit A6: the device a search heard waits for the rider. Back on its row refuses it (the search stops); Off, or
+/// a new search, never finds it already there; the search time-out forgets it; a tap on the row confirms it.
+#[test]
+fn a_found_device_waits_and_is_refused_by_back_or_forgotten() {
+    let (mut sim, mut app) = searching_unit(999, 0);
+    let hr = Kind::Hr as usize;
+    assert_eq!(app.radio.found[hr].map(|i| i.device), Some(999));
+    assert_eq!(app.menu_row(Menu::Sensors, 0).unwrap().1.as_str(), "999 OK?");
+    app.press(&mut sim, Press::Short(Key::Back)); // the first Back puts the banner away
+    app.press(&mut sim, Press::Short(Key::Back));
+    assert_eq!(app.screen(), Screen::Menu(Menu::Sensors, 0), "Back refused the device, the menu stays");
+    assert_eq!((app.radio.sensors[hr], app.radio.found[hr]), (Sensor::Off, None));
+    // Off or a new search: no old candidate
+    app.press(&mut sim, Press::Short(Key::Start));
+    run(&mut sim, &mut app, 2000);
+    assert!(app.radio.found[hr].is_some());
+    app.set_sensor(&mut sim, Kind::Hr, Sensor::Off);
+    assert_eq!(app.radio.found[hr], None, "Off forgets it");
+    app.set_sensor(&mut sim, Kind::Hr, Sensor::Search);
+    assert_eq!(app.radio.found[hr], None, "and a new search does not start with it");
+    // the search time-out
+    run(&mut sim, &mut app, 2000);
+    assert!(app.radio.found[hr].is_some());
+    sim.nordic.sensors.clear();
+    run(&mut sim, &mut app, 40_000);
+    assert_eq!(app.radio.found[hr], None, "the search timed out");
+    assert_eq!(sim.backup[Kind::Hr.backup()], 0, "nothing was paired");
+}
+
+/// Audit A6: a tap on the row confirms the device it asks about.
+#[test]
+fn a_tap_on_the_row_confirms_the_found_device() {
+    let (mut sim, mut app) = searching_unit(999, 0);
+    let y = crate::ui::LIST_Y + crate::ui::MENU_ROW / 2;
+    app.input(&mut sim, Input::Touch(crate::touch::Gesture::Tap(120, y as u16)));
+    run(&mut sim, &mut app, 500);
+    assert_eq!(sim.backup[Kind::Hr.backup()], SensorId { device: 999, trans: 0xf1 }.to_word());
+}
+
+/// Audit A6: the banner with the longest kind and number fits the notes' line (40 with the time) and the screen.
+#[test]
+fn the_found_banner_fits_with_the_longest_kind_and_number() {
+    let (sim, app) = searching_unit(65535, 3);
+    assert_eq!(app.notes.text.as_str(), "SPD+CAD 65535 FOUND\nSTART: PAIR");
+    let l = app.notes.list[0].as_str();
+    assert!(l.ends_with("START: PAIR"), "{l}");
+    sim.save("sensor_found_banner");
+}
+
+/// Audit A2: MAX HR stepped by hand, then left: BORN changed later does not move it.
+#[test]
+fn a_max_hr_stepped_by_hand_stays_when_born_changes() {
+    let (mut sim, mut app) = started();
+    app.settings.birth_year = 1986;
+    app.settings.max_hr = 180;
+    app.settings.max_hr_age = true;
+    app.press(&mut sim, Press::Long(Key::Page));
+    to_row(&mut sim, &mut app, menu::Row::Set(Setting::MaxHr));
+    app.press(&mut sim, Press::Short(Key::Start));
+    app.press(&mut sim, Press::Short(Key::Lap)); // 181
+    app.press(&mut sim, Press::Short(Key::Start));
+    assert!(!app.settings.max_hr_age, "set by hand");
+    let by_hand = app.settings.max_hr;
+    to_row(&mut sim, &mut app, menu::Row::Set(Setting::BirthYear));
+    app.press(&mut sim, Press::Short(Key::Start));
+    app.press(&mut sim, Press::Short(Key::Page));
+    app.press(&mut sim, Press::Short(Key::Start));
+    assert_eq!(app.settings.max_hr, by_hand);
 }

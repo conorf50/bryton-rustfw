@@ -136,7 +136,9 @@ fn pairs_reads_and_waits_to_be_taken_over() {
     app.press(&mut sim, Press::Short(Key::Start));
     assert!(sim.nordic.got.contains(&vec![6, 0xd3, 7, 0, 0, 0x11, 0]), "any trainer, device type 17");
     assert!(sim.nordic.got.contains(&vec![6, 0xd1, 7, 0, 0x20]), "8192 / 32768 s");
-    run(&mut sim, &mut app, 4000);
+    run(&mut sim, &mut app, 1000);
+    app.confirm_found(&mut sim, Kind::Trainer);
+    run(&mut sim, &mut app, 20_000); // its manufacturer page comes every 16 s
     assert_eq!(sensors_file(&sim), Some(Some(ID)), "paired and kept in the sensors file");
     assert_eq!(sim.backup[14], 0, "and not in the register the shifting systems use");
     let (label, value, _) = app
@@ -161,6 +163,8 @@ fn pairs_reads_and_waits_to_be_taken_over() {
     sim.nordic.sensors.push(AntSensor { device_type: 0x0b, id: 7, data: power210, network: 0, ack: &[] });
     app.set_sensor(&mut sim, Kind::Power, Sensor::Search);
     run(&mut sim, &mut app, 4000);
+    app.confirm_found(&mut sim, Kind::Power);
+    run(&mut sim, &mut app, 3000);
     assert_eq!(live(&app, Metric::Power), Some(210), "the power meter wins");
     assert_eq!(live(&app, Metric::Speed), Some(272), "the trainer's speed, no speed sensor");
 }
@@ -274,6 +278,8 @@ fn the_full_copy_records_the_trainer_for_erg() {
     sim.nordic.sensors.push(AntSensor { device_type: 0x0b, id: 7, data: power210, network: 0, ack: &[] });
     app.set_sensor(&mut sim, Kind::Power, Sensor::Search);
     run(&mut sim, &mut app, 4000);
+    app.confirm_found(&mut sim, Kind::Power);
+    run(&mut sim, &mut app, 3000);
     app.press(&mut sim, Press::Long(Key::Page));
     super::tests::to_row(&mut sim, &mut app, Row::Open(Menu::Workouts));
     app.press(&mut sim, Press::Short(Key::Start));
@@ -329,6 +335,8 @@ fn no_trainer_no_trainer_fields() {
     let mut app = App::start(&mut sim, Some(KEY));
     app.set_sensor(&mut sim, Kind::Power, Sensor::Search);
     run(&mut sim, &mut app, 4000);
+    app.confirm_found(&mut sim, Kind::Power);
+    run(&mut sim, &mut app, 3000);
     let name = crate::recorder::ride_name(app.rec_time().0);
     app.press(&mut sim, Press::Short(Key::Start));
     run(&mut sim, &mut app, 15_000);
@@ -894,9 +902,9 @@ fn no_spin_down_while_riding() {
     assert_eq!(app.ride.state(), ride::State::Running);
     run(&mut sim, &mut app, 1500);
     app.press(&mut sim, Press::Long(Key::Start)); // riding, Start held is the mode (item 5), not a calibration
-    assert!(!app.notes.list[0].as_str().contains("NO CALIBRATION"));
+    assert!(!app.notes.list[0].as_str().contains("STOP TO CALIBRATE"));
     tap(&mut sim, &mut app, Button::Calibrate);
-    assert!(app.notes.list[0].as_str().contains("NO CALIBRATION"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().contains("STOP TO CALIBRATE"), "{}", app.notes.list[0].as_str());
     run(&mut sim, &mut app, 2000);
     assert!(sim.nordic.trainer.cal_requests.is_empty());
     assert!(!app.trainer.calibrating());
@@ -975,13 +983,11 @@ fn the_trainer_screen_is_one_step_from_the_menu_and_the_fields() {
     assert_eq!(app.screen(), Screen::Menu(Menu::Main, 0));
     let label = |app: &App, i| app.menu_row(Menu::Main, i).map(|(l, ..)| l.as_str().to_string());
     assert_eq!(label(&app, 3).as_deref(), Some("HISTORY"), "no TRAINER CONTROL in MAIN");
-    assert_eq!(app.rows(Menu::Main), crate::menu::MAIN.len(), "seven rows");
+    assert_eq!(app.rows(Menu::Main), crate::menu::MAIN.len(), "nine rows, six shown");
     run(&mut sim, &mut app, 1000);
     super::tests::assert_consistent(&sim, &app);
     sim.save("main_menu_trainer");
-    for _ in 0..5 {
-        app.press(&mut sim, Press::Short(Key::Page)); // SENSORS
-    }
+    super::menu_tests::to_row(&mut sim, &mut app, crate::menu::Row::Open(Menu::Sensors));
     app.press(&mut sim, Press::Short(Key::Start));
     assert_eq!(app.screen(), Screen::Menu(Menu::Sensors, 0));
     app.press(&mut sim, Press::Short(Key::Start)); // TRAINER CONTROL, its first row
@@ -1336,6 +1342,7 @@ pub(super) fn release_after(sim: &mut Sim, app: &mut App, how: Ends, erg: fn(&Si
             app.press(sim, Press::Long(Key::Page));
             super::tests::to_row(sim, app, Row::Ride(RideRow::StopWorkout));
             app.press(sim, Press::Short(Key::Start));
+            app.press(sim, Press::Short(Key::Start));
             assert!(app.plan.player.is_none(), "stopped");
         }
         Ends::EndRide => {
@@ -1496,6 +1503,7 @@ fn a_release_whose_failure_is_lost_is_sent_again() {
     app.press(&mut sim, Press::Long(Key::Page));
     super::tests::to_row(&mut sim, &mut app, Row::Ride(RideRow::StopWorkout));
     app.press(&mut sim, Press::Short(Key::Start));
+    app.press(&mut sim, Press::Short(Key::Start));
     run(&mut sim, &mut app, 1000);
     assert_eq!(sim.nordic.ack_lost, 0, "the release went and was lost");
     assert!(ant_erg(&sim));
@@ -1582,6 +1590,8 @@ fn erg_with_a_low_meter(on: bool, seconds: u32) -> (Sim, App, u16) {
     sim.nordic.sensors.push(AntSensor { device_type: 0x0b, id: 7, data: meter_page, network: 0, ack: &[] });
     app.set_sensor(&mut sim, Kind::Power, Sensor::Search);
     run(&mut sim, &mut app, 4000);
+    app.confirm_found(&mut sim, Kind::Power);
+    run(&mut sim, &mut app, 3000);
     app.open(Screen::Trainer);
     for _ in 0..20 {
         app.press(&mut sim, Press::Short(Key::Page)); // +5 W: 100 to 200
@@ -1738,7 +1748,7 @@ fn ride_a_course_needs_a_trainer() {
     let mut app = App::start(&mut sim, None);
     app.set_course_memory(crate::storage::course_file::tests::memory());
     app.pick_course(&mut sim);
-    assert_eq!(app.notes.text.as_str(), "NEEDS TRAINER");
+    assert_eq!(app.notes.text.as_str(), "NEEDS TRAINER\nPAIR ONE: SENSORS");
     assert!(!matches!(app.screen(), Screen::Menu(Menu::Courses, _)));
 }
 
@@ -2029,4 +2039,25 @@ fn a_ride_cuts_the_backoff_short() {
     run(&mut sim, &mut app, 7000);
     assert_ne!(app.rec.clean.phase(), crate::recorder::Phase::Starting);
     assert_ne!(app.rec.full.phase(), crate::recorder::Phase::Starting);
+}
+
+/// A power meter that sends no cadence leaves the trainer's cadence on the page; one that sends it keeps its own.
+#[test]
+fn trainer_cadence_shows_beside_a_meter_without_cadence() {
+    let mut sim = Sim::new(9, 0, 0);
+    let mut app = App::start(&mut sim, Some(KEY));
+    app.trainer.reading.cadence = Some(85);
+    *app.radio.heard_ms.at_mut(Kind::Power) = 0;
+    app.fold_trainer();
+    assert_eq!(app.live.get(Metric::Cadence), Some(85), "no meter cadence: the trainer's");
+    app.trainer.reading.cadence = Some(86);
+    app.fold_trainer();
+    assert_eq!(app.live.get(Metric::Cadence), Some(86), "and renewed at once, not once a second");
+    app.trainer.reading.cadence = Some(85);
+    app.live.set(Metric::Cadence, 70); // the meter sends one
+    app.fold_trainer();
+    assert_eq!(app.live.get(Metric::Cadence), Some(70), "the meter's, under a second old, stands");
+    app.live.tick(1500);
+    app.fold_trainer();
+    assert_eq!(app.live.get(Metric::Cadence), Some(85), "the meter went quiet on cadence");
 }

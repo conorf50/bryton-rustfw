@@ -549,6 +549,38 @@ fn battery_in_the_strip_and_off_when_empty() {
     assert!(sim.standby && !sim.display_on, "empty: switched off");
 }
 
+/// No battery reading during a ride (the ADC not up: main.rs `adc_init` timed out; the review of 2026-11-11, B8):
+/// BATTERY UNKNOWN said once, the ADC brought up again, then an empty cell switches the unit off as usual (before,
+/// the switch-off never ran and the ride ended by brown-out). A dead ADC is retried, but not at every reading.
+#[test]
+fn a_lost_battery_reading_is_retried_and_still_switches_off() {
+    let mut sim = Sim::new(9, 0, 0);
+    sim.emmc.image = crate::fat::tests::image();
+    let mut app = App::start(&mut sim, None);
+    run(&mut sim, &mut app, 2000);
+    app.press(&mut sim, Press::Short(Key::Start));
+    run(&mut sim, &mut app, 30_000);
+    // ADC lost, and its first two bring-ups failing
+    (sim.adc_down, sim.adc_init_fails, sim.battery_mv) = (true, 2, Some(3100));
+    run(&mut sim, &mut app, 2 * u64::from(BATTERY_MS));
+    assert_eq!(sim.adc_inits, 2, "retried at each reading");
+    assert!(!app.notes.list.iter().any(|n| n.as_str().ends_with("BATTERY UNKNOWN")), "not yet");
+    run(&mut sim, &mut app, u64::from(BATTERY_MS));
+    assert!(app.notes.list.iter().any(|n| n.as_str().ends_with("BATTERY UNKNOWN")), "the third miss");
+    assert_eq!(sim.adc_inits, 3, "the third retry brings it up");
+    assert!(!sim.standby);
+    run(&mut sim, &mut app, 3 * u64::from(BATTERY_MS));
+    assert!(sim.standby && !sim.display_on, "empty: switched off");
+    let unknown = app.notes.list.iter().filter(|n| n.as_str().ends_with("BATTERY UNKNOWN")).count();
+    assert_eq!(unknown, 1, "said once");
+
+    // the ADC stays dead (a VREFINT that never converts): a few retries, then one a minute
+    let (mut sim, mut app) = started();
+    sim.adc_fail = Some(19);
+    run(&mut sim, &mut app, 30 * u64::from(BATTERY_MS));
+    assert!((6..=10).contains(&sim.adc_inits), "{} retries in 5 minutes", sim.adc_inits);
+}
+
 /// Away from the overview, a notice is a banner for a while: the page above it keeps updating; when it goes,
 /// what it covered is drawn again. A key dismisses it and acts (Start on a ride must start it).
 #[test]
@@ -2268,4 +2300,234 @@ fn back_returns_level_by_level_from_the_deepest_path() {
         app.close();
         assert_eq!(app.screen(), want);
     }
+}
+
+/// Audit A2: opening MAX HR and leaving it unchanged keeps "from age", so a corrected BORN still moves it.
+#[test]
+fn max_hr_left_unchanged_stays_from_age() {
+    let (mut sim, mut app) = started();
+    app.settings.birth_year = 1986;
+    app.settings.max_hr = 180;
+    app.settings.max_hr_age = true;
+    app.press(&mut sim, Press::Long(Key::Page));
+    to_row(&mut sim, &mut app, menu::Row::Set(Setting::MaxHr));
+    app.press(&mut sim, Press::Short(Key::Start));
+    app.press(&mut sim, Press::Short(Key::Start));
+    assert!(app.settings.max_hr_age, "entered and left without a step");
+}
+
+/// The summary says where the save is, from the recorder's outcomes: SAVING... until the clean copy is saved and read
+/// back, then SAVED (COPY... while the full copy is written); Page shows the totals and back; Lap is refused until the
+/// card is free, then opens the laps once the history has the ride, and Back returns to the card.
+#[test]
+fn summary_shows_the_save_and_pages() {
+    use crate::ui::card::Save;
+    let mut sim = Sim::new(9, 0, 0);
+    sim.emmc.image = crate::fat::tests::image();
+    let mut app = App::start(&mut sim, None);
+    app.press(&mut sim, Press::Short(Key::Start));
+    run(&mut sim, &mut app, 3000);
+    app.press(&mut sim, Press::Short(Key::Start));
+    app.press(&mut sim, Press::Long(Key::Start));
+    app.press(&mut sim, Press::Short(Key::Start));
+    assert_eq!(app.screen(), Screen::Summary);
+    assert_eq!(app.save_now(), Save::Saving, "the recorders still hold the ride");
+    app.press(&mut sim, Press::Short(Key::Lap));
+    assert!(!app.laps_wanted && app.screen() == Screen::Summary, "Lap is refused while the card is busy");
+    sim.save("summary_saving_dark");
+    let mut copying = false;
+    for _ in 0..60 {
+        run(&mut sim, &mut app, 100);
+        copying |= app.save_now() == Save::Copying;
+        if app.ride_settled() {
+            break;
+        }
+    }
+    assert!(app.ride_settled());
+    assert_eq!(app.save_now(), Save::Saved);
+    run(&mut sim, &mut app, 6000); // the refusal's banner covers the title line: drawn when it goes
+    assert_eq!(
+        app.save_drawn,
+        Save::Saved,
+        "drawn again on the change: {:?} {:?}",
+        app.notes.ms,
+        app.notes.text.as_str()
+    );
+    let _ = copying; // the full copy may finish in the same pass as the clean one
+    sim.save("summary_saved_dark");
+    app.press(&mut sim, Press::Short(Key::Page));
+    assert_eq!(app.summary_page, 1);
+    sim.save("summary_totals_dark");
+    app.theme = ui::theme::Theme::LIGHT;
+    app.repaint(&mut sim);
+    sim.save("summary_totals_light");
+    app.press(&mut sim, Press::Short(Key::Page));
+    sim.save("summary_saved_light");
+    for (name, state) in [
+        ("copying", Save::Copying),
+        ("saving", Save::Saving),
+        ("failed", Save::Failed("NOT SAVED: CARD")),
+        ("part", Save::Part),
+        ("nocopy", Save::NoFullCopy),
+    ] {
+        app.save = state;
+        app.repaint(&mut sim);
+        sim.save(&std::format!("summary_{name}_light"));
+        app.theme = ui::theme::Theme::DARK;
+        app.repaint(&mut sim);
+        sim.save(&std::format!("summary_{name}_dark"));
+        app.theme = ui::theme::Theme::LIGHT;
+    }
+    app.theme = ui::theme::Theme::DARK;
+    app.save = Save::Saved;
+    app.repaint(&mut sim);
+    app.press(&mut sim, Press::Short(Key::Lap));
+    for _ in 0..60 {
+        if app.screen() == Screen::Laps(0) {
+            break;
+        }
+        run(&mut sim, &mut app, 100);
+    }
+    assert_eq!(app.screen(), Screen::Laps(0), "the laps open by themselves once the history has the ride");
+    sim.save("summary_laps_dark");
+    app.press(&mut sim, Press::Short(Key::Back));
+    assert_eq!(app.screen(), Screen::Summary);
+    app.press(&mut sim, Press::Short(Key::Back));
+    assert_eq!(app.screen(), Screen::Main);
+}
+
+/// The summary never says SAVED for a ride that is not on the card as a ride: each run polls the state every 100 ms.
+fn never_saved(sim: &mut Sim, app: &mut App, ms: u32) {
+    use crate::ui::card::Save;
+    for _ in 0..ms / 100 {
+        run(sim, app, 100);
+        if app.screen() == Screen::Summary {
+            assert!(!matches!(app.save_now(), Save::Saved | Save::Copying), "SAVED for a ride not saved");
+        }
+    }
+}
+
+/// A card that refuses every write from the start: no checkpoint ever lands.
+#[test]
+fn summary_is_not_saved_on_a_card_refusing_writes() {
+    use crate::ui::card::Save;
+    let mut sim = Sim::new(9, 0, 0);
+    sim.emmc.image = crate::fat::tests::image();
+    let mut app = App::start(&mut sim, None);
+    run(&mut sim, &mut app, 1000);
+    sim.emmc.bad = std::vec![0..u32::MAX];
+    app.press(&mut sim, Press::Short(Key::Start));
+    run(&mut sim, &mut app, 3000);
+    app.press(&mut sim, Press::Short(Key::Start));
+    save_ride(&mut sim, &mut app);
+    assert_eq!(app.screen(), Screen::Summary);
+    never_saved(&mut sim, &mut app, 300_000);
+    assert!(matches!(app.save_now(), Save::Failed(_)), "{:?}", app.save_now());
+}
+
+/// A save stuck after its step 4 (both folders failing): never SAVED.
+#[test]
+fn summary_is_not_saved_when_the_save_is_stuck() {
+    use crate::ui::card::Save;
+    let mut sim = Sim::new(9, 0, 0);
+    sim.emmc.image = crate::fat::tests::image();
+    let mut app = App::start(&mut sim, None);
+    run(&mut sim, &mut app, 1000);
+    app.press(&mut sim, Press::Short(Key::Start));
+    run(&mut sim, &mut app, 30_000);
+    app.press(&mut sim, Press::Short(Key::Start));
+    let dirs = ["Activities", "Rustfw/Rides"].map(|p| super::drive_tests::dir_sectors(&sim.emmc.image, p));
+    sim.emmc.bad = std::vec![dirs[0].clone()];
+    save_ride(&mut sim, &mut app);
+    never_saved(&mut sim, &mut app, 1000);
+    sim.emmc.bad = dirs.to_vec();
+    never_saved(&mut sim, &mut app, 300_000);
+    assert!(matches!(app.save_now(), Save::Failed(_)), "{:?}", app.save_now());
+    app.press(&mut sim, Press::Short(Key::Lap));
+    assert!(!app.laps_wanted, "no laps of a ride that is not on the card");
+}
+
+/// A build that cannot write the card, and a ride ended behind the last one's save: not saved, not recorded.
+#[test]
+fn summary_is_not_saved_without_a_writable_card_or_behind_a_save() {
+    use crate::ui::card::Save;
+    let mut sim = Sim::new(9, 0, 0);
+    sim.emmc.image = crate::fat::tests::image();
+    sim.writable = false;
+    let mut app = App::start(&mut sim, None);
+    run(&mut sim, &mut app, 1000);
+    app.press(&mut sim, Press::Short(Key::Start));
+    run(&mut sim, &mut app, 3000);
+    app.press(&mut sim, Press::Short(Key::Start));
+    save_ride(&mut sim, &mut app);
+    never_saved(&mut sim, &mut app, 5000);
+    assert!(matches!(app.save_now(), Save::Failed(_)));
+
+    // a save stuck on the card, and a ride started and ended behind it
+    let mut sim = Sim::new(9, 0, 0);
+    sim.emmc.image = crate::fat::tests::image();
+    let mut app = App::start(&mut sim, None);
+    run(&mut sim, &mut app, 1000);
+    app.press(&mut sim, Press::Short(Key::Start));
+    run(&mut sim, &mut app, 30_000);
+    app.press(&mut sim, Press::Short(Key::Start));
+    let dirs = ["Activities", "Rustfw/Rides"].map(|p| super::drive_tests::dir_sectors(&sim.emmc.image, p));
+    sim.emmc.bad = std::vec![dirs[0].clone()];
+    save_ride(&mut sim, &mut app);
+    run(&mut sim, &mut app, 1000);
+    sim.emmc.bad = dirs.to_vec();
+    run(&mut sim, &mut app, 300_000);
+    assert!(app.rec.clean.stuck());
+    app.press(&mut sim, Press::Short(Key::Back));
+    app.press(&mut sim, Press::Short(Key::Start)); // a ride behind it (the first Start is answered, the second starts)
+    app.press(&mut sim, Press::Short(Key::Start));
+    assert_eq!(app.ride.state(), ride::State::Running);
+    run(&mut sim, &mut app, 5000);
+    app.press(&mut sim, Press::Short(Key::Start));
+    save_ride(&mut sim, &mut app);
+    assert_eq!(app.screen(), Screen::Summary);
+    assert_eq!(app.save_now(), Save::Failed("NOT RECORDED"));
+    never_saved(&mut sim, &mut app, 20_000);
+    assert_eq!(app.save_now(), Save::Failed("NOT RECORDED"));
+}
+
+/// Laps left by Back do not leave an old summary to come back: a later `close()` goes to the overview. A partial
+/// save's marks are cleared by the next ride's start and used once by its end.
+#[test]
+fn summary_laps_leave_nothing_behind_and_part_marks_do_not_leak() {
+    use crate::ui::card::Save;
+    let mut sim = Sim::new(9, 0, 0);
+    sim.emmc.image = crate::fat::tests::image();
+    let mut app = App::start(&mut sim, None);
+    app.save_part = true; // a ride the card filled under, never ended here
+    app.press(&mut sim, Press::Short(Key::Start));
+    run(&mut sim, &mut app, 3000);
+    assert!(!app.save_part && !app.part_saved, "the start clears the last ride's partial marks");
+    app.part_saved = true; // a partial save came during this ride
+    app.press(&mut sim, Press::Short(Key::Start));
+    save_ride(&mut sim, &mut app);
+    assert_eq!(app.save_now(), Save::Part, "read at the end, once");
+    assert!(!app.part_saved);
+    for _ in 0..80 {
+        run(&mut sim, &mut app, 100);
+        if app.ride_settled() {
+            break;
+        }
+    }
+    run(&mut sim, &mut app, 6000);
+    app.save = Save::Saved;
+    app.press(&mut sim, Press::Short(Key::Lap));
+    for _ in 0..60 {
+        if app.screen() == Screen::Laps(0) {
+            break;
+        }
+        run(&mut sim, &mut app, 100);
+    }
+    assert_eq!(app.screen(), Screen::Laps(0));
+    app.press(&mut sim, Press::Short(Key::Back));
+    assert_eq!(app.screen(), Screen::Summary);
+    app.press(&mut sim, Press::Short(Key::Back));
+    assert_eq!(app.screen(), Screen::Main);
+    app.close();
+    assert_eq!(app.screen(), Screen::Main, "no old summary comes back");
 }
