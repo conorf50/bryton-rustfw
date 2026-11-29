@@ -687,8 +687,18 @@ impl App {
         (self.quick_battery(kind), id)
     }
 
+    /// The first row on screen: the finger's offset when it has dragged the list, otherwise a screen at a time.
+    pub(crate) fn menu_window(&self, menu: Menu, sel: usize) -> usize {
+        let rows = self.menu_rows();
+        let total = self.rows(menu);
+        match self.menu.follow {
+            Some(top) if self.menu.at == Some(menu) => top.min(total.saturating_sub(rows.max(1))),
+            _ => menu::first_shown(sel, rows, total),
+        }
+    }
+
     pub(crate) fn draw_menu_rows(&self, c: &mut impl Canvas, menu: Menu, sel: usize) {
-        let first = menu::first_shown(sel, self.menu_rows(), self.rows(menu));
+        let first = self.menu_window(menu, sel);
         for i in 0..self.menu_rows() {
             self.draw_menu_row(c, menu, sel, first, i);
         }
@@ -827,7 +837,7 @@ impl App {
 
     /// Redraws the menu rows that changed since they were drawn (the selection, a value).
     pub(crate) fn update_menu_rows(&mut self, b: &mut impl Board, menu: Menu, sel: usize) {
-        let first = menu::first_shown(sel, self.menu_rows(), self.rows(menu));
+        let first = self.menu_window(menu, sel);
         let title = self.menu_title(menu);
         if title_print(title.as_str()) != self.menu_title_print {
             self.menu_title_print = title_print(title.as_str()); // a page's name follows the profile

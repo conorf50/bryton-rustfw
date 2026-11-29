@@ -805,9 +805,15 @@ impl App {
                 let next = if down { (sel + 1).min(rows - 1) } else { sel.saturating_sub(1) };
                 self.menu.chosen = true;
                 self.screen = Screen::Menu(menu, next);
+                if let Some(top) = self.menu.follow {
+                    self.menu.follow = Some(reveal(top, next, self.menu_rows(), self.rows(menu)));
+                }
                 // the rows that changed only, a screen of them when it turns (each row paints its whole box): the
                 // title stays (a whole show cleared the page first, 139 000 px for 69 000 drawn: 2026-10-26)
                 return self.update_menu_rows(b, menu, next);
+            }
+            (Screen::Menu(..), Input::Touch(Gesture::Swipe(Dir::Up | Dir::Down))) if self.menu.follow.is_some() => {
+                return; // the finger already moved the rows; this swipe is that drag's release
             }
             (Screen::Menu(menu, sel), Input::Touch(Gesture::Swipe(d @ (Dir::Up | Dir::Down)))) => {
                 // a screen of rows at a time: up shows the next, down the previous
@@ -835,7 +841,7 @@ impl App {
                         (d.checked_div(self.theme.menu_row).unwrap_or(0) as usize)
                             .min(self.menu_rows().saturating_sub(1))
                     });
-                let first = menu::first_shown(sel, self.menu_rows(), self.rows(menu));
+                let first = self.menu_window(menu, sel);
                 let row = match slot.map(|k| first + k) {
                     Some(row) if self.row(menu, row).is_some() => row,
                     _ => return self.update_menu_rows(b, menu, sel), // a row's "SURE?" goes
@@ -904,6 +910,7 @@ impl App {
     /// here, comes back as an input for the caller to act on once it has stopped sleeping ([`App::input`]).
     pub fn touch(&mut self, b: &mut impl Board, dt_ms: u32) -> Option<Input> {
         let i = self.touch_gesture(b, dt_ms);
+        self.follow_menu(b);
         // a drag that starts on the map zoomed in pans it, whatever gesture it made (a swipe, or one too short)
         match self.touch.rec.take_drag() {
             // a gloved tap that slides a little on a button is that button's tap, not a pan (review of 6de15ed)
@@ -965,6 +972,55 @@ impl App {
         }
     }
 
+    /// A finger on a menu moves the rows with it, one row per row of travel. Nothing is drawn until a row actually
+    /// crosses: a finger that stays put costs no pixels. The release is still a swipe, which [`App::input_menu`]
+    /// ignores once the list has moved.
+    fn follow_menu(&mut self, b: &mut impl Board) {
+        if self.strip.locked {
+            return;
+        }
+        let Screen::Menu(menu, sel) = self.screen else {
+            self.menu.grab = None;
+            return;
+        };
+        if self.menu.editing || self.sw.rename.is_some() {
+            self.menu.grab = None;
+            return;
+        }
+        let Some((start, (_, dy))) = self.touch.rec.drag_now() else {
+            self.menu.grab = None;
+            return;
+        };
+        if u32::from(start.1) < ui::LIST_Y {
+            return;
+        }
+        let visible = self.menu_rows().max(1);
+        let total = self.rows(menu);
+        let row_h = self.theme.menu_row as i32;
+        if total <= visible || row_h <= 0 {
+            return;
+        }
+        let (top0, sel0) = match self.menu.grab {
+            Some(g) => g,
+            None => {
+                let g = (self.menu_window(menu, sel), sel);
+                self.menu.grab = Some(g);
+                g
+            }
+        };
+        let shift = i32::from(dy) / row_h;
+        let max = (total - visible) as i32;
+        let top = (top0 as i32 - shift).clamp(0, max) as usize;
+        let slot = sel0.saturating_sub(top0).min(visible - 1);
+        let sel_n = (top + slot).min(total - 1);
+        if top == top0 && sel_n == sel0 {
+            return;
+        }
+        self.menu.follow = Some(top);
+        self.screen = Screen::Menu(menu, sel_n);
+        self.update_menu_rows(b, menu, sel_n);
+    }
+
     /// Start (or a tap on the chosen row) on row `sel` of `menu`: it acts, then the rows that changed are drawn, or
     /// the screen it opened.
     fn select_row(&mut self, b: &mut impl Board, menu: Menu, sel: usize, armed: Option<(Menu, usize)>) {
@@ -982,6 +1038,19 @@ impl App {
     /// A finger is on the panel (sample it every [`TOUCH_MS`]), or a gesture waits.
     pub fn touching(&self) -> bool {
         self.touch.rec.down() || self.touch.pending.is_some()
+    }
+}
+
+/// The smallest move of a window of `rows` that keeps `sel` on screen. `top` is the first row shown.
+fn reveal(top: usize, sel: usize, rows: usize, total: usize) -> usize {
+    let rows = rows.max(1);
+    let top = top.min(total.saturating_sub(rows));
+    if sel < top {
+        sel
+    } else if sel >= top + rows {
+        sel + 1 - rows
+    } else {
+        top
     }
 }
 

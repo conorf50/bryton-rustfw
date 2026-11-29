@@ -846,6 +846,32 @@ fn a_long_menu_has_a_scroll_bar_that_follows_the_screen() {
     assert_eq!((px(&sim, top), px(&sim, bottom)), (ui::WHITE, ui::DARK), "back on the first screen");
 }
 
+/// A finger on a long menu moves the rows with it, one row per row of travel, and the rows are redrawn only when
+/// one crosses. The release does not also jump a screen.
+#[test]
+fn a_finger_drags_a_menu_one_row_at_a_time() {
+    let (mut sim, mut app) = started();
+    app.press(&mut sim, Press::Long(Key::Page));
+    to_row(&mut sim, &mut app, menu::Row::Open(Menu::System));
+    app.press(&mut sim, Press::Short(Key::Start));
+    let first = app.menu_row(Menu::System, 0).expect("a row").0;
+    let y = ui::LIST_Y as i32 + 40;
+    let px = sim.pixels;
+    super::map_tests::drag(&mut sim, &mut app, (120, y), (0, -100));
+    let drawn = sim.pixels - px;
+    assert_eq!(app.menu.follow, Some(100 / ui::MENU_ROW as usize), "two rows: the finger moved 100 px");
+    assert_eq!(app.screen(), Screen::Menu(Menu::System, 2));
+    let shown = app.menu_row(Menu::System, 2).expect("scrolled").0;
+    assert_ne!(shown.as_str(), first.as_str());
+    assert_consistent(&sim, &app);
+    // a sample every 10 ms would repaint the rows dozens of times; two steps do not
+    assert!(drawn < 400_000, "drew {drawn} px for a two-row drag");
+    super::map_tests::drag(&mut sim, &mut app, (120, y), (0, 100));
+    assert_eq!(app.menu.follow, Some(0), "the finger back at the start");
+    assert_eq!(app.screen(), Screen::Menu(Menu::System, 0));
+    assert_consistent(&sim, &app);
+}
+
 /// A live value changing repaints its own box through `update_menu_rows`, not the row, and the screen is what the
 /// whole menu draws (P4).
 #[test]

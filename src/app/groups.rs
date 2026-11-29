@@ -613,6 +613,13 @@ pub(crate) struct MenuInput {
     pub(crate) head: [u32; ui::MENU_ROWS],
     /// The scroll bar as drawn: the first row shown and the rows in the menu.
     pub(crate) bar: (usize, usize),
+    /// The first row on screen after a finger moved the list. None: the keys' window, a screen at a time
+    /// ([`menu::first_shown`]).
+    pub(crate) follow: Option<usize>,
+    /// The menu [`MenuInput::follow`] belongs to. A different menu drops the offset.
+    pub(crate) at: Option<Menu>,
+    /// A drag in progress: the first row and the selected row when the finger had moved far enough to be a drag.
+    pub(crate) grab: Option<(usize, usize)>,
     /// The nearby list's rows on screen, as fingerprints ([`ui::list_prints`]).
     pub(crate) list_shown: [u32; ui::LIST_ROWS],
 }
@@ -630,6 +637,9 @@ impl MenuInput {
             shown: [0; ui::MENU_ROWS],
             head: [0; ui::MENU_ROWS],
             bar: (0, 0),
+            follow: None,
+            at: None,
+            grab: None,
             list_shown: [0; ui::LIST_ROWS],
         }
     }

@@ -631,6 +631,16 @@ impl App {
             let view = m.view;
             self.render_basemap(b, map::area(bx), view);
         }
+        let menu_now = match self.screen {
+            Screen::Menu(m, _) => Some(m),
+            _ => None,
+        };
+        // a different menu starts at the selection's screen; the same menu keeps a finger's offset
+        if menu_now != self.menu.at {
+            self.menu.follow = None;
+            self.menu.grab = None;
+            self.menu.at = menu_now;
+        }
         let mut p = Panel(b, self.area(), self.look());
         match self.screen {
             // a menu's rows paint their whole boxes: clearing under them first doubled a menu's cost (2026-10-26)
@@ -654,7 +664,7 @@ impl App {
         }
         self.to_start_shown = self.to_start_now();
         if let Screen::Menu(menu, sel) = self.screen {
-            let first = menu::first_shown(sel, self.menu_rows(), self.rows(menu));
+            let first = self.menu_window(menu, sel);
             self.menu_title_print = title_print(self.menu_title(menu).as_str());
             self.menu.shown = core::array::from_fn(|i| self.menu_row_print(menu, sel, first, i));
             self.menu.head = core::array::from_fn(|i| self.menu_print(menu, sel, first, i, false));

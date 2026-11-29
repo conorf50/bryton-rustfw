@@ -170,6 +170,19 @@ impl Recogniser {
         self.drag.take()
     }
 
+    /// While a finger is down and has moved past [`DRAG_PX`]: where it landed, and how far it is from there.
+    /// A hold or a stuck point is not a drag. The menu follows this while the finger is down; the release is
+    /// still a swipe or a tap.
+    pub fn drag_now(&self) -> Option<((u16, u16), (i16, i16))> {
+        let f = self.finger?;
+        if self.stuck() || !f.dragged || f.held {
+            return None;
+        }
+        let dx = i32::from(f.last.0) - i32::from(f.start.0);
+        let dy = i32::from(f.last.1) - i32::from(f.start.1);
+        Some((f.start, (dx as i16, dy as i16)))
+    }
+
     /// [`Recogniser::feed`] with the second finger `q` too. With two fingers down the first finger's tap, hold,
     /// swipe and drag are dropped (it is a pinch), until both are lifted, and the distance between them gives
     /// [`Gesture::Pinch`] each time it changes by [`PINCH_RATIO`] from where it was.
