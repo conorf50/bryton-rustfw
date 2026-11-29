@@ -39,7 +39,9 @@ import argparse, json, re, subprocess, sys, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / 'tools'))
+# tools/ moved after the stdlib (Python puts the script's folder first): tools/numbers.py hid `numbers`, which PIL needs
+TOOLS = ROOT / 'tools'
+sys.path = [p for p in sys.path if Path(p or '.').resolve() != TOOLS] + [str(TOOLS)]
 import dev  # noqa: E402
 
 SIM = ROOT / 'target' / 'sim' / 'walk'
