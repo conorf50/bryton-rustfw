@@ -115,7 +115,7 @@ struct PhoneWorkoutSection: View {
                                 return Result {
                                     // the core refuses over 1 MB too; this keeps a huge file out of memory
                                     if let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 1_000_000 {
-                                        throw DraftError.Invalid(message: "File too big")
+                                        throw DraftError.Invalid(reason: "File too big")
                                     }
                                     return try importWorkout(bytes: Data(contentsOf: url), fallbackName: url.deletingPathExtension().lastPathComponent)
                                 }

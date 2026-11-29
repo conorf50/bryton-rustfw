@@ -11,7 +11,8 @@ description = "The phone app's Rust core: decodes what the bike computer's GATT 
 [workspace]
 
 [lib]
-crate-type = ["lib", "staticlib"]
+# staticlib for iOS, cdylib for Android (loaded at run time by the Kotlin bindings through JNA)
+crate-type = ["lib", "staticlib", "cdylib"]
 
 # The bindgen CLI is built only with `--features bindgen` (build-core.sh), so the iOS builds do not pull in clap.
 [features]

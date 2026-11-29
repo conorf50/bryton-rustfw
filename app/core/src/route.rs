@@ -134,7 +134,7 @@ fn fit_type(t: Turn) -> u8 {
 }
 
 fn refuse<T>(message: &str) -> Result<T, DraftError> {
-    Err(DraftError::Invalid { message: message.to_owned() })
+    Err(DraftError::Invalid { reason: message.to_owned() })
 }
 
 /// A letter without its accent, as plain ASCII ("é" is "e", "ß" is "ss", "œ" is "oe"); None for any other character.

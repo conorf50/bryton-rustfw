@@ -110,7 +110,7 @@ final class RouteStore: ObservableObject {
                 return Result {
                     // the core refuses over 8 MB too; this keeps a huge file out of memory
                     if let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 8 << 20 {
-                        throw DraftError.Invalid(message: "That file is too big for a route (8 MB at most).")
+                        throw DraftError.Invalid(reason: "That file is too big for a route (8 MB at most).")
                     }
                     return try importRoute(bytes: Data(contentsOf: url), fallbackName: url.deletingPathExtension().lastPathComponent)
                 }

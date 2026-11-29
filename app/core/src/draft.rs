@@ -106,23 +106,23 @@ pub struct WorkoutDraft {
 /// Why a draft or an import was refused.
 #[derive(Debug, PartialEq, Eq, uniffi::Error)]
 pub enum DraftError {
-    /// The message says what and where, for the rider.
+    /// The reason says what and where, for the rider.
     Invalid {
-        /// What is wrong.
-        message: String,
+        /// What is wrong. Not `message`: Kotlin's exception class already has one, so the bindings would not compile.
+        reason: String,
     },
 }
 
 impl core::fmt::Display for DraftError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let DraftError::Invalid { message } = self;
-        f.write_str(message)
+        let DraftError::Invalid { reason } = self;
+        f.write_str(reason)
     }
 }
 
 /// A refusal with this message.
 pub(crate) fn invalid<T>(message: impl Into<String>) -> Result<T, DraftError> {
-    Err(DraftError::Invalid { message: message.into() })
+    Err(DraftError::Invalid { reason: message.into() })
 }
 
 /// The file's step for item `i` (0-based); a repeat checks its reach against `i`.
@@ -393,7 +393,7 @@ mod tests {
     fn the_units_limits_are_refused_with_a_message() {
         let ok = vec![DraftStep::power_pct(60, 50, 60, 0)];
         let bad = |d: WorkoutDraft| match encode_workout(d) {
-            Err(DraftError::Invalid { message }) => message,
+            Err(DraftError::Invalid { reason }) => reason,
             Ok(_) => panic!("accepted"),
         };
         assert!(bad(draft("A very long workout name", ok.clone())).contains("name"));
