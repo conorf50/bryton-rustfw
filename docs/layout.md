@@ -96,8 +96,8 @@ What each file holds. The rules (what goes where, the `App` budget, the `Board` 
 - `src/ui/fonts.rs`: glyph data, **generated** by `tools/font.py` (4 bits per pixel); never edit it by hand.
   - `PIXEL`, the UI font: this project's own 5 x 7 dot matrix (`tools/pixel_font.py`, one text grid per glyph),
     drawn at 2x or 4x (`Style::scale`) so it matches Ferris.
-  - `SMOOTH2` to `SMOOTH8`, the FONT setting (SETTINGS > DISPLAY, PIXEL by default, `Settings::smooth`, register 16
-    bit 24): Barlow Semi Condensed Bold (SIL OFL 1.1, `tools/fonts/`, licence beside it) rasterized into the pixel
+  - `ROBOTO2` to `ROBOTO8`, the FONT setting (SETTINGS > DISPLAY, PIXEL by default, the menu says ROBOTO, register 16
+    bit 24): Roboto Mono Medium (SIL OFL 1.1, `tools/fonts/`, licence beside it) rasterized into the pixel
     font's own cell at each scale (advance 6 x scale, height 10 x scale, ink within 5 x scale columns), drawn 1:1.
     Scale 1 stays PIXEL, and from scale 5 only the characters a value shows are smooth (the rest, and the cue arrows,
     fall back to PIXEL at that scale: `fonts::smooth`, `text::pick`), so no layout depends on the choice: keep it so
@@ -418,7 +418,7 @@ What each file holds. The rules (what goes where, the `App` budget, the `Board` 
   nothing of it is in the repository.
 - `tools/s810_probe.py`: what an S810 owner sends back (docs/s810.md, section 3): read only, the stock drive's
   versions, file shapes and the debug logs' hardware lines in one zip, nothing personal; `selftest` (check.sh).
-- `tools/fonts/`: Barlow Semi Condensed Bold (`BarlowSemiCondensed-Bold.ttf`) and its OFL.txt licence, for the SMOOTH fonts (`tools/font.py`).
+- `tools/fonts/`: Roboto Mono Medium (`RobotoMono-Medium.ttf`, `RobotoMono-OFL.txt`) for the FONT setting (`tools/font.py`), and Barlow Semi Condensed Bold (`BarlowSemiCondensed-Bold.ttf`, `OFL.txt`) for the phone app's numerals.
 - `tools/progress.py`: a progress bar when tqdm is installed, nothing otherwise (cosmetic).
 - `tools/fetch_firmware.py`: downloads the stock R039 firmware from Bryton's update server and checks it against
   SHA256SUMS before saving anything (then by rename); `selftest` (check.sh, a fake download).
@@ -465,7 +465,7 @@ What each file holds. The rules (what goes where, the `App` budget, the `Board` 
   bike computer screen), `Icon/ferris-rustacean.svg` (Ferris as downloaded, CC0), `Icon/render.py` (renders the
   light, dark and tinted 1024 px PNGs into `App/Assets.xcassets/AppIcon.appiconset`).
   `App/Theme.swift` (colour tokens `Tok`, `Notice`, the numeral modifier), `App/Fmt.swift` (the one formatting helper),
-  `App/LicencesView.swift`, `App/Fonts/` (Barlow Semi Condensed Bold and its OFL.txt, copied from `tools/fonts/`),
+  `App/LicencesView.swift`, `App/Fonts/` (Barlow Semi Condensed Bold and its OFL.txt, copied from `tools/fonts/`, the phone's numerals),
   `App/Assets.xcassets/*.colorset` (the colour tokens).
 - `app/core/src/theme.rs`: the colour token table and its tests against the colour sets, the firmware's constants and
   the contrast rules; `zone_upper` for the viewer's zone ranges. `app/core/src/fmt.rs`: clock-style durations.

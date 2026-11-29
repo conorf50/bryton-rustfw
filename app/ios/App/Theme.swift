@@ -67,7 +67,7 @@ extension View {
     }
 }
 
-/// Barlow Semi Condensed Bold, the unit's SMOOTH face (tools/fonts, SIL OFL 1.1), for big numbers only; text stays SF.
+/// Barlow Semi Condensed Bold (tools/fonts, SIL OFL 1.1), for big numbers only; text stays SF.
 /// A modifier, not a `Font`, because the tabular figures need a font descriptor with a feature, and a descriptor
 /// font does not follow Dynamic Type by itself: `@ScaledMetric` carries the scaling. If the font is missing the
 /// system bold face is used with the same feature.

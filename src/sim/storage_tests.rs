@@ -84,7 +84,7 @@ fn about_has_the_notices() {
             "(c) OpenMapTiles",
             "(c) IGN (Plan IGN",
             "v2, Etalab 2.0)",
-            "BARLOW, SIL OFL 1.1"
+            "ROBOTO MONO, OFL 1.1"
         ]
     );
     sim.save("about_storage");

@@ -1195,11 +1195,11 @@ Seen: simulator. On the unit: "SUNSET SOON" and its three beeps on a ride about 
 
 Seen: simulator. On the unit: the buzzer and the red banner for a limit crossed on a ride.
 
-**FONT = BARLOW (T3)**
+**FONT = ROBOTO (T3)**
 
-Seen: simulator. DISPLAY > FONT cycles PIXEL and BARLOW, and the smooth text draws in the pixel cells.
+Seen: simulator. DISPLAY > FONT cycles PIXEL and ROBOTO (Roboto Mono Medium), and the smooth text draws in the pixel cells.
 
-On the unit: the labels and values on the ride page and the menus with BARLOW (no box moves, the strip and the fields redraw whole once), and a restart with BARLOW kept (the file read, then the register mirror).
+On the unit: the labels and values on the ride page and the menus with ROBOTO (no box moves, the strip and the fields redraw whole once), and a restart with ROBOTO kept (the file read, then the register mirror).
 
 **Themes (ui/theme.rs, app/themes.rs; T1)**
 

@@ -23,7 +23,7 @@ pub struct Glyph {
 }
 
 /// Most alpha bytes any glyph of any font has (a test checks it against [`crate::fonts`]).
-const INK_MAX: usize = 1200;
+const INK_MAX: usize = 1360;
 /// Alpha bytes of a small glyph (the pixel font's, a digit has 24): its own small buffer, so that zero-filling does not
 /// cost more than the SDRAM reads it saves.
 const INK_SMALL: usize = 64;
@@ -146,15 +146,15 @@ pub fn blend(fg: u16, bg: u16, a: u8) -> u16 {
     (mix(11, 0x1f) | mix(5, 0x3f) | mix(0, 0x1f)) as u16
 }
 
-/// The face of the text (the FONT setting): the project's own dot matrix, or one of the two smooth fonts drawn into its
-/// cells ([`crate::fonts::smooth`]). The order is FONT's cycle and the settings file's index (0 PIXEL, 1 BARLOW;
-/// an older file's 1 was SMOOTH).
+/// The face of the text (the FONT setting): the project's own dot matrix, or Roboto Mono Medium drawn into its
+/// cells ([`crate::fonts::smooth`]). The order is FONT's cycle and the settings file's index (0 PIXEL, 1 the
+/// smooth face; an older file's 1 was SMOOTH, and the menu used to say BARLOW).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Face {
     /// The project's dot matrix ([`crate::fonts::PIXEL`]).
     #[default]
     Pixel,
-    /// Barlow Semi Condensed Bold.
+    /// Roboto Mono Medium. The variant keeps the name Barlow: that is the settings index and the old theme key.
     Barlow,
 }
 
@@ -162,15 +162,26 @@ impl Face {
     /// Every face, in FONT's order.
     pub const ALL: [Face; 2] = [Face::Pixel, Face::Barlow];
 
-    /// The name FONT shows.
+    /// The name FONT shows, and the theme file's `font` key.
     pub fn name(self) -> &'static str {
         match self {
             Face::Pixel => "PIXEL",
-            Face::Barlow => "BARLOW",
+            Face::Barlow => "ROBOTO",
         }
     }
 
-    /// The next face in FONT's order (BARLOW is followed by PIXEL).
+    /// A theme file's `font` value. `barlow` is the key written when the menu still said BARLOW.
+    pub(crate) fn from_key(v: &[u8]) -> Option<Self> {
+        if v.eq_ignore_ascii_case(b"pixel") {
+            Some(Self::Pixel)
+        } else if v.eq_ignore_ascii_case(b"roboto") || v.eq_ignore_ascii_case(b"barlow") {
+            Some(Self::Barlow)
+        } else {
+            None
+        }
+    }
+
+    /// The next face in FONT's order (ROBOTO is followed by PIXEL).
     pub fn next(self) -> Face {
         match self {
             Face::Pixel => Face::Barlow,
@@ -493,8 +504,8 @@ mod tests {
         assert!((x0..x0 + w).any(|x| (10..10 + h).any(|y| f.at(x, y) == WHITE)), "no fully covered pixel");
     }
 
-    /// Every character of every font into target/sim/fonts.bmp (pixel) and fonts_barlow.bmp (the BARLOW
-    /// set at the same scales): a sheet to judge sizes and spacing on the host.
+    /// Every character of every font into target/sim/fonts.bmp (pixel) and fonts_roboto.bmp (ROBOTO
+    /// at the same scales): a sheet to judge sizes and spacing on the host.
     #[test]
     fn font_sheet() {
         extern crate std;
@@ -503,7 +514,7 @@ mod tests {
         let px7 = Style { scale: 7, ..PIX2 };
         let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/sim");
         std::fs::create_dir_all(&dir).unwrap();
-        for (face, name) in [(Face::Pixel, "fonts.bmp"), (Face::Barlow, "fonts_barlow.bmp")] {
+        for (face, name) in [(Face::Pixel, "fonts.bmp"), (Face::Barlow, "fonts_roboto.bmp")] {
             let mut f = Frame::new();
             f.face = face;
             let mut y = 0;

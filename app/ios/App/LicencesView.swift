@@ -7,7 +7,7 @@ struct LicencesView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 Text("This app is free software under the GNU General Public License, version 3 or later, like the firmware of the bike computer.")
-                Text("Numerals are set in Barlow Semi Condensed Bold, the face of the unit's smooth font. Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow). SIL Open Font License 1.1:")
+                Text("Numerals are set in Barlow Semi Condensed Bold. Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow). SIL Open Font License 1.1:")
                 Text(Self.ofl).font(.caption.monospaced()).foregroundStyle(.secondary)
             }
             .padding()

@@ -378,9 +378,7 @@ pub fn parse(text: &[u8]) -> Result<Theme, Refused> {
             *slot = c;
         }
     }
-    if let Some(f) = value("theme", "font")
-        .and_then(|v| Face::ALL.iter().copied().find(|f| f.name().as_bytes().eq_ignore_ascii_case(v)))
-    {
+    if let Some(f) = value("theme", "font").and_then(Face::from_key) {
         t.font = Some(f);
     }
     match value("theme", overview) {
@@ -498,6 +496,7 @@ mod tests {
     fn font_key_sets_the_default_face() {
         let face = |text: &[u8]| parse(text).map(|t| t.font);
         assert_eq!(face(b"[theme]\nversion=1\nfont = Barlow ; soft\n"), Ok(Some(Face::Barlow)));
+        assert_eq!(face(b"[theme]\nversion=1\nfont = roboto\n"), Ok(Some(Face::Barlow)));
         assert_eq!(face(b"[theme]\nversion=1\nfont = pixel\n"), Ok(Some(Face::Pixel)));
         assert_eq!(face(b"[theme]\nversion=1\nfont=comic\n"), Ok(None), "a font that is not one: no key");
     }

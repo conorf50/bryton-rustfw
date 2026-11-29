@@ -1,28 +1,28 @@
 #!/usr/bin/env python3
 """Turns the pixel font (tools/pixel_font.py) into src/ui/fonts.rs: 4 bits of coverage per pixel, each glyph cropped
-to its ink. Also the BARLOW set (the FONT setting): Barlow Semi Condensed Bold (tools/fonts/, SIL Open Font License
-1.1, copyright 2017 The Barlow Project Authors, https://github.com/jpt/barlow; TTF and licence from
-https://github.com/google/fonts/tree/main/ofl/barlowsemicondensed) anti-aliased by PIL into the pixel font's own
-cell at each scale 2 to 8 (the advance and height of the pixel font times the scale, the ink at most 5 cells wide
-times the scale so the layouts that leave a blank column stay true, drawn 1:1). Glyphs the font lacks (the cue
-arrows) have advance 0 and are drawn with the pixel font. The output is committed, so a build needs neither this
-script nor PIL. Run it again after changing a font:
+to its ink. Also the ROBOTO set (the FONT setting): Roboto Mono Medium (tools/fonts/, SIL Open Font License 1.1,
+copyright 2015 The Roboto Mono Project Authors, https://github.com/googlefonts/robotomono) anti-aliased by PIL into
+the pixel font's own cell at each scale 2 to 8. The cap height fills the pixel font's 7 rows. One horizontal scale
+puts the font's own advance, side bearings included, into the first 5 columns; the last column stays blank, so the
+layouts that count on it stay true. Drawn 1:1. Glyphs the font lacks (the cue arrows) have advance 0 and are drawn
+with the pixel font. The output is committed, so a build needs neither this script nor PIL. Run it again after
+changing a font:
 
     python3 tools/font.py
 """
-import argparse, subprocess, sys
+import argparse, math, subprocess, sys
 from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 FIRST, LAST = 0x20, 0x7e     # printable ASCII; anything else is drawn as '?'
 
-# (Rust name, what it is for, glyphs): PIXEL is this project's own (tools/pixel_font.py); BARLOW<n> is the FONT
+# (Rust name, what it is for, glyphs): PIXEL is this project's own (tools/pixel_font.py); ROBOTO<n> is the FONT
 # setting's, one for each scale n the UI draws at.
 def fonts():
     yield 'PIXEL', 'the UI: 5 x 7 dot matrix, drawn scaled like Ferris', pixel_glyphs()
     for n in SMOOTH_SCALES:
-        yield f'BARLOW{n}', f'the UI at scale {n} in Barlow Semi Condensed Bold (FONT = BARLOW), drawn 1:1', smooth_glyphs(BARLOW_TTF, n)
+        yield f'ROBOTO{n}', f'the UI at scale {n} in Roboto Mono Medium (FONT = ROBOTO), drawn 1:1', smooth_glyphs(ROBOTO_TTF, n)
 
 
 def pixel_glyphs():
@@ -41,39 +41,49 @@ def pixel_glyphs():
     return HEIGHT, BASELINE, out
 
 
-BARLOW_TTF = Path(__file__).resolve().parent / 'fonts' / 'BarlowSemiCondensed-Bold.ttf'
-SMOOTH_EM = 9.5    # px per em for each unit of scale: the ascenders then fill the 7 rows above the baseline
+ROBOTO_TTF = Path(__file__).resolve().parent / 'fonts' / 'RobotoMono-Medium.ttf'
 SMOOTH_SCALES = range(2, 9)
+SUP = 4            # drawn this many times larger, then scaled down: the squeeze keeps the side bearings
 # from scale 5 only what a value shows (digits, capitals, punctuation): lower case would add 250 KB
 BIG_SCALE, BIG_CHARS = 5, "0123456789.:-+/%' ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 
+def cap_px(ttf, scale):
+    """Largest integer size whose H fits the pixel font's 7 rows at `scale`. Hinting, so not one em for every scale."""
+    from PIL import ImageFont
+    target = 7 * scale
+    best = 1
+    for px in range(1, target * 4):
+        bb = ImageFont.truetype(str(ttf), px).getbbox('H', anchor='ls')
+        if bb[3] - bb[1] <= target:
+            best = px
+        else:
+            break
+    return best
+
+
 def smooth_glyphs(ttf, scale):
-    """The smooth glyphs for one scale: cells of 6s x 10s px, the baseline 7s from the top (the pixel font's), the
-    tallest ascender 7s tall, ink centred in the first 5s columns and squeezed to fit them."""
+    """Cells of 6s x 10s. Baseline 7s from the top (the pixel font's), so a pixel glyph on the same line sits with
+    it. The advance, side bearings included, is scaled into the first 5s columns; the last column stays blank."""
     from PIL import ImageDraw, ImageFont
     from pixel_font import ADVANCE, HEIGHT, BASELINE, EXTRA
-    font = ImageFont.truetype(str(ttf), SMOOTH_EM * scale)
-    w, h, ink_w, base = ADVANCE * scale, HEIGHT * scale, 5 * scale, BASELINE * scale
+    cell_w, cell_h, base, slot = ADVANCE * scale, HEIGHT * scale, BASELINE * scale, 5 * scale
+    font = ImageFont.truetype(str(ttf), cap_px(ttf, scale) * SUP)
+    adv_px = max(1, math.ceil(font.getlength('0')))
+    pad = 8 * SUP
     out = []
     for code in [*range(FIRST, LAST + 1), *map(ord, EXTRA)]:
         if not FIRST <= code <= LAST or (scale >= BIG_SCALE and chr(code) not in BIG_CHARS):
             out.append((code, 0, 0, 0, 0, 0, []))    # advance 0: not in this font, the pixel font draws it
             continue
-        big = Image.new('L', (4 * w, 3 * h), 0)      # room all round; the baseline at 'h' down
-        ImageDraw.Draw(big).text((w, h), chr(code), 255, font=font, anchor='ls')
-        box = big.getbbox()
-        img = Image.new('L', (w, h), 0)
-        if box:
-            glyph = big.crop(box)
-            if glyph.width > ink_w:
-                glyph = glyph.resize((ink_w, glyph.height), Image.LANCZOS)
-            x, y = (ink_w - glyph.width) // 2, box[1] - h + base
-            # a tall '$' or a '(' may poke out by a pixel or two: paste clips it to the cell
-            assert -scale <= y and y + glyph.height <= h + scale, f'{chr(code)!r} at scale {scale}: {y}'
-            img.paste(glyph, (x, y))
-        out.append(cell(code, w, img))
-    return h, base, out
+        big = Image.new('L', (pad + adv_px + pad, cell_h * SUP), 0)
+        # pen at x = pad, baseline at 7s in the final cell; a '$' or '(' past the cell is clipped by the crop
+        ImageDraw.Draw(big).text((pad, base * SUP), chr(code), 255, font=font, anchor='ls')
+        fitted = big.crop((pad, 0, pad + adv_px, cell_h * SUP)).resize((slot, cell_h), Image.LANCZOS)
+        img = Image.new('L', (cell_w, cell_h), 0)
+        img.paste(fitted, (0, 0))
+        out.append(cell(code, cell_w, img))
+    return cell_h, base, out
 
 
 def cell(code, advance, img):
@@ -88,9 +98,9 @@ def main():
     ap = argparse.ArgumentParser(description='Writes the pixel and smooth fonts as Rust.')
     ap.add_argument('-o', metavar='PATH', default=str(ROOT / 'src' / 'ui' / 'fonts.rs'), help='the file to write')
     args = ap.parse_args()
-    lines = ['//! Generated by tools/font.py: do not edit. PIXEL is this project\'s own, drawn in tools/pixel_font.py; BARLOW2 to',
-             '//! BARLOW8 are Barlow Semi Condensed Bold (SIL OFL 1.1, copyright 2017 The Barlow Project Authors,',
-             '//! <https://github.com/jpt/barlow>, licence in tools/fonts/OFL.txt) rasterized into the same cells.',
+    lines = ['//! Generated by tools/font.py: do not edit. PIXEL is this project\'s own, drawn in tools/pixel_font.py; ROBOTO2 to',
+             '//! ROBOTO8 are Roboto Mono Medium (SIL OFL 1.1, copyright 2015 The Roboto Mono Project Authors,',
+             '//! <https://github.com/googlefonts/robotomono>, licence in tools/fonts/RobotoMono-OFL.txt) in the same cells.',
              '',
              'use crate::text::{Face, Font, Glyph};',
              '']
@@ -120,7 +130,7 @@ def main():
               '/// the pixel face and scale 1 have none.',
               'pub fn smooth(face: Face, scale: u32) -> Option<&\'static Font> {',
               '    match (face, scale) {',
-              *[f'        (Face::Barlow, {n}) => Some(&BARLOW{n}),' for n in SMOOTH_SCALES],
+              *[f'        (Face::Barlow, {n}) => Some(&ROBOTO{n}),' for n in SMOOTH_SCALES],
               '        _ => None,',
               '    }',
               '}', '']

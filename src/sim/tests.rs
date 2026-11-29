@@ -1890,7 +1890,7 @@ fn font_choice_register_round_trip() {
     a.cycle(Setting::Font);
     let mut l = crate::text::Line::<12>::new();
     a.text(Setting::Font, &mut l);
-    assert_eq!((a.face, l.as_str()), (Face::Barlow, "BARLOW"));
+    assert_eq!((a.face, l.as_str()), (Face::Barlow, "ROBOTO"));
 }
 
 /// FONT cycles PIXEL and BARLOW, one step a press.

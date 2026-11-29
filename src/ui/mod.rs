@@ -572,14 +572,14 @@ pub fn draw_about(c: &mut impl Canvas, version: &str, describe: &str, date: &str
 }
 
 /// ABOUT's notices: the map data's licences (OpenStreetMap's ODbL, OpenMapTiles, IGN's Plan IGN v2 under Etalab 2.0)
-/// and the font's (Barlow, SIL Open Font License 1.1).
+/// and the font's (Roboto Mono, SIL Open Font License 1.1).
 pub const ABOUT_NOTICES: [&str; 6] = [
     "(c) OpenStreetMap",
     "contributors (ODbL)",
     "(c) OpenMapTiles",
     "(c) IGN (Plan IGN",
     "v2, Etalab 2.0)",
-    "BARLOW, SIL OFL 1.1",
+    "ROBOTO MONO, OFL 1.1",
 ];
 
 // ---------------------------------------------------------------------------------------------------------------

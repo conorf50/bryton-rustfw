@@ -141,7 +141,7 @@ pub enum Setting {
     MapUp,
     /// SUMMER TIME (DISPLAY): OFF, EU or US, with a TIME ZONE ([`crate::Dst`]).
     DaylightSaving,
-    /// The font of every text: PIXEL (dot matrix, the default) or BARLOW ([`crate::fonts::smooth`]).
+    /// The font of every text: PIXEL (dot matrix, the default) or ROBOTO ([`crate::fonts::smooth`]).
     Font,
     /// The colour theme: AUTO (day or night by the ambient light), DARK, OUTDOOR or a file of `\Rustfw\Themes`
     /// ([`crate::theme`]).

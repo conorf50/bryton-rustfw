@@ -31,7 +31,7 @@ set in the profile sheet (the unit's own units setting is not in its PROFILE, so
   - derived: `Tok.grade` = zones 2 to 5 by `grade_color`'s bands, `Tok.hrZone` = zones 1 to 5, `Tok.form` as
     `form_color` (ok, secondary, warn, alarm). Series: speed zone 1, heart rate zone 5, power the accent, cadence
     zone 2; red is never a series. Errors and warnings are a `Notice` (icon and text in warn or alarm).
-- **Numerals** in Barlow Semi Condensed Bold, the unit's SMOOTH face (`App/Fonts/`, copied from `tools/fonts/`, SIL OFL
+- **Numerals** in Barlow Semi Condensed Bold (`App/Fonts/`, copied from `tools/fonts/`, SIL OFL
   1.1, text in Profile > Licences). `.numeral(.title3)` (`Theme.swift`) scales with Dynamic Type and turns on tabular
   figures (`tnum`; the font's default digits differ in width). Used for big numbers only (tiles, weekly panel, lap
   numbers, readouts, fitness); all text stays SF. The pixel font is not used: a 1 bit face at 2x is blurred on a Retina
