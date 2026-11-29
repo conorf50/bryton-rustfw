@@ -803,6 +803,49 @@ fn last_screen_of_system_is_full() {
     assert_eq!(bottom, Some(true));
 }
 
+/// The selected row of the open menu.
+fn sel_of(app: &App) -> usize {
+    match app.screen() {
+        Screen::Menu(_, sel) => sel,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// A menu longer than a screen shows a scroll bar at the right edge: the thumb at the top on the first screen, at
+/// the bottom on the last, and what the rows repaint (the selection moving, a page turning) never leaves it
+/// stale (the panel equals the whole drawing after every key).
+#[test]
+fn a_long_menu_has_a_scroll_bar_that_follows_the_screen() {
+    let (mut sim, mut app) = started();
+    app.press(&mut sim, Press::Long(Key::Page));
+    to_row(&mut sim, &mut app, menu::Row::Open(Menu::System));
+    app.press(&mut sim, Press::Short(Key::Start));
+    let total = app.rows(Menu::System);
+    assert!(total > ui::MENU_ROWS, "SYSTEM is longer than a screen");
+    let px = |sim: &Sim, y: u32| sim.screen[(y * W + ui::BAR_X + 1) as usize];
+    let track = ui::MENU_ROWS as u32 * ui::MENU_ROW;
+    let (top, bottom) = (ui::LIST_Y + 1, ui::LIST_Y + track - 2);
+    assert_consistent(&sim, &app);
+    assert_eq!((px(&sim, top), px(&sim, bottom)), (ui::WHITE, ui::DARK), "first screen: thumb on top");
+    assert_eq!(px(&sim, ui::LIST_Y + 43), ui::WHITE, "the bar runs across the row's separator");
+    // the right margin outside the bar is the row's own
+    assert_ne!(sim.screen[(ui::LIST_Y * W + ui::BAR_X - 1) as usize], ui::WHITE);
+    let mut turned = 0;
+    for _ in 0..total - 1 {
+        let before = menu::first_shown(sel_of(&app), ui::MENU_ROWS, total);
+        app.press(&mut sim, Press::Short(Key::Page));
+        assert_consistent(&sim, &app);
+        turned += usize::from(menu::first_shown(sel_of(&app), ui::MENU_ROWS, total) != before);
+    }
+    assert!(turned >= 1, "a page turned");
+    assert_eq!((px(&sim, top), px(&sim, bottom)), (ui::DARK, ui::WHITE), "last screen: thumb at the bottom");
+    for _ in 0..total - 1 {
+        app.press(&mut sim, Press::Short(Key::Lap));
+        assert_consistent(&sim, &app);
+    }
+    assert_eq!((px(&sim, top), px(&sim, bottom)), (ui::WHITE, ui::DARK), "back on the first screen");
+}
+
 /// A live value changing repaints its own box through `update_menu_rows`, not the row, and the screen is what the
 /// whole menu draws (P4).
 #[test]

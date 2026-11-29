@@ -653,6 +653,63 @@ pub fn draw_menu_row(c: &mut impl Canvas, i: usize, label: &str, value: &str, va
     c.fill(0, y + row - 1, W, 1, DARK);
 }
 
+/// Width of a list's scroll bar, px: at the right edge, in the 20 px margin that no row's text reaches.
+pub const BAR_W: u32 = 4;
+
+/// Left edge of the scroll bar: two px from the panel's edge.
+pub const BAR_X: u32 = W - BAR_W - 2;
+
+/// The shortest thumb, px: a long list still leaves a mark a finger or an eye can find.
+const BAR_MIN: u32 = 12;
+
+/// The thumb of a scroll bar `h` px tall for a list of `total` rows of which `visible` show from row `first`:
+/// (offset from the top of the track, length), or `None` when everything shows (no bar). The length is the share
+/// of the list on screen (at least 12 px); the offset runs from 0 at the first screen to the end of the track
+/// at the last.
+///
+/// ```
+/// use bryton_rustfw::ui::bar_thumb;
+/// assert_eq!(bar_thumb(264, 0, 6, 6), None);
+/// assert_eq!(bar_thumb(264, 0, 6, 12), Some((0, 132)));
+/// assert_eq!(bar_thumb(264, 6, 6, 12), Some((132, 132)));
+/// assert_eq!(bar_thumb(264, 0, 6, 1000).map(|t| t.1), Some(12));
+/// ```
+pub fn bar_thumb(h: u32, first: usize, visible: usize, total: usize) -> Option<(u32, u32)> {
+    if total <= visible || visible == 0 || h == 0 {
+        return None;
+    }
+    let (first, visible, total) = (first.min(total - visible) as u64, visible as u64, total as u64);
+    let len = (u64::from(h) * visible).checked_div(total).unwrap_or(0).clamp(u64::from(BAR_MIN.min(h)), u64::from(h));
+    let off = ((u64::from(h) - len) * first).checked_div(total - visible).unwrap_or(0);
+    Some((off as u32, len as u32))
+}
+
+/// The part `part` = (y, height) of a scroll bar whose track starts at `track_y` and whose thumb is `thumb` (from
+/// [`bar_thumb`]): dark track, white thumb, painted in at most three fills with nothing painted twice. A row that
+/// repaints itself paints its own part (the bar is in the row's box), so the bar is never wiped by a selection.
+pub fn draw_bar_part(c: &mut impl Canvas, track_y: u32, thumb: Option<(u32, u32)>, part: (u32, u32)) {
+    let Some((off, len)) = thumb else { return };
+    let (y0, y1) = (part.0, part.0 + part.1);
+    let (t0, t1) = (track_y + off, track_y + off + len);
+    // [from, to) clamped to the part, in this colour
+    let mut band = |from: u32, to: u32, color: u16| {
+        let (from, to) = (from.max(y0), to.min(y1));
+        if to > from {
+            c.fill(BAR_X, from, BAR_W, to - from, color);
+        }
+    };
+    band(y0, t0, DARK);
+    band(t0, t1, WHITE);
+    band(t1, y1, DARK);
+}
+
+/// The part of a menu's scroll bar in screen row `slot`: painted after the row, which covers it.
+pub fn draw_menu_bar_slot(c: &mut impl Canvas, slot: usize, (first, visible, total): (usize, usize, usize)) {
+    let row = c.theme().menu_row;
+    let h = visible as u32 * row;
+    draw_bar_part(c, LIST_Y, bar_thumb(h, first, visible, total), (LIST_Y + slot as u32 * row, row));
+}
+
 /// Only the value of [`draw_menu_row`]`(i, label, ..)`, in its own box (which `draw_in` clears): the row's label,
 /// selection and colour are as drawn.
 pub fn draw_menu_value(c: &mut impl Canvas, i: usize, label: &str, value: &str, value_color: u16, selected: bool) {

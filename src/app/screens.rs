@@ -658,6 +658,7 @@ impl App {
             self.menu_title_print = title_print(self.menu_title(menu).as_str());
             self.menu.shown = core::array::from_fn(|i| self.menu_row_print(menu, sel, first, i));
             self.menu.head = core::array::from_fn(|i| self.menu_print(menu, sel, first, i, false));
+            self.menu.bar = (first, self.rows(menu));
         }
         if self.screen == Screen::Media {
             self.phone.shown = ui::media::shown(&self.media_now());

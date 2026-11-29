@@ -611,6 +611,8 @@ pub(crate) struct MenuInput {
     pub(crate) shown: [u32; ui::MENU_ROWS],
     /// The same without the value ([`App::menu_row_print`]): a row whose head is unchanged repaints its value only.
     pub(crate) head: [u32; ui::MENU_ROWS],
+    /// The scroll bar as drawn: the first row shown and the rows in the menu.
+    pub(crate) bar: (usize, usize),
     /// The nearby list's rows on screen, as fingerprints ([`ui::list_prints`]).
     pub(crate) list_shown: [u32; ui::LIST_ROWS],
 }
@@ -627,6 +629,7 @@ impl MenuInput {
             repeated: false,
             shown: [0; ui::MENU_ROWS],
             head: [0; ui::MENU_ROWS],
+            bar: (0, 0),
             list_shown: [0; ui::LIST_ROWS],
         }
     }

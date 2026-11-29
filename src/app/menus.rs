@@ -694,8 +694,15 @@ impl App {
         }
     }
 
-    /// Screen row `slot` of `menu` (the menu turns a screen at a time: [`menu::first_shown`]).
+    /// Screen row `slot` of `menu` (the menu turns a screen at a time: [`menu::first_shown`]), and its part of the
+    /// scroll bar (the row paints over the bar's column, so the row repaints it).
     pub(crate) fn draw_menu_row(&self, c: &mut impl Canvas, menu: Menu, sel: usize, first: usize, slot: usize) {
+        self.draw_menu_row_body(c, menu, sel, first, slot);
+        ui::draw_menu_bar_slot(c, slot, (first, self.menu_rows(), self.rows(menu)));
+    }
+
+    /// [`App::draw_menu_row`] without the scroll bar.
+    fn draw_menu_row_body(&self, c: &mut impl Canvas, menu: Menu, sel: usize, first: usize, slot: usize) {
         let i = first + slot;
         match self.menu_row(menu, i) {
             Some((label, value, color)) => {
@@ -826,6 +833,7 @@ impl App {
             self.menu_title_print = title_print(title.as_str()); // a page's name follows the profile
             ui::draw_title(&mut Panel(b, self.area(), self.look()), title.as_str());
         }
+        let mut repainted = 0u32; // the slots drawn whole (their part of the scroll bar with them)
         for i in 0..self.menu_rows() {
             let print = self.menu_row_print(menu, sel, first, i);
             let (Some(&shown), Some(&head)) = (self.menu.shown.get(i), self.menu.head.get(i)) else { break };
@@ -840,11 +848,21 @@ impl App {
                     }
                 } else {
                     self.draw_menu_row(&mut p, menu, sel, first, i);
+                    repainted |= 1 << i;
                 }
                 let now = self.menu_print(menu, sel, first, i, false);
                 if let (Some(h), Some(s)) = (self.menu.head.get_mut(i), self.menu.shown.get_mut(i)) {
                     (*h, *s) = (now, print);
                 }
+            }
+        }
+        // the bar moved, and a slot kept its row (two screens with the same row in it): that slot's part alone
+        let bar = (first, self.rows(menu));
+        if bar != self.menu.bar {
+            self.menu.bar = bar;
+            for i in (0..self.menu_rows()).filter(|&i| repainted & (1 << i) == 0) {
+                let mut p = Panel(b, self.area(), self.look());
+                ui::draw_menu_bar_slot(&mut p, i, (first, self.menu_rows(), bar.1));
             }
         }
     }

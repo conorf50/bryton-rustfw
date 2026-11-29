@@ -262,7 +262,7 @@ pub fn draw_lap_list(c: &mut impl Canvas, (laps, total): (&[LapRow], usize), top
         return;
     }
     // (left, width) of each column: time, distance, W, HR
-    const COLS: [(u32, u32); 4] = [(2, 84), (90, 50), (144, 48), (196, 40)];
+    const COLS: [(u32, u32); 4] = [(2, 82), (88, 50), (142, 48), (194, 38)];
     let head = ["TIME", if imperial { "MI" } else { "KM" }, "W", "HR"];
     for (&(x, w), h) in COLS.iter().zip(head) {
         text::draw_in(c, &grey, x, super::LIST_Y + 2, w, Align::Right, h);
@@ -292,6 +292,9 @@ pub fn draw_lap_list(c: &mut impl Canvas, (laps, total): (&[LapRow], usize), top
             text::draw_in(c, &LABEL, x, y, w, Align::Right, cell.as_str());
         }
     }
+    // more laps than rows: the bar at the right edge shows where the screen is in the list
+    let h = LAP_ROWS as u32 * LAP_ROW;
+    super::draw_bar_part(c, LAPS_Y, super::bar_thumb(h, top, LAP_ROWS, laps.len()), (LAPS_Y, h));
 }
 
 impl Card {

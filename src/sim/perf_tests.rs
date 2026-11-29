@@ -271,6 +271,7 @@ fn perf_budgets() {
 /// selection changed, a turn to the next screen of rows only the rows (the title stays), and opening a menu clears
 /// only what its rows do not paint. Measured 2026-10-26: open 75 360 (138 720 when the page was cleared under the
 /// rows: the profiler's 161 ms longest input on the unit), a move 21 120, a turn 63 360 (138 720 as a whole show).
+/// The scroll bar (4 x 264 px, each row painting its own part) adds 1056 px to an open and a turn.
 #[test]
 fn menu_budgets() {
     let (mut sim, mut app) = started();
@@ -294,11 +295,11 @@ fn menu_budgets() {
         let turn = px > 22_000;
         turns += usize::from(turn);
         std::println!("{} to row {k}: {px} px", if turn { "turn" } else { "move" });
-        assert!(px <= 64_000, "row {k}: {px} px");
+        assert!(px <= 64_500, "row {k}: {px} px");
     }
     assert_eq!(turns, 1, "one turn in a screen of moves");
     let back = cost(&mut sim, &mut app, Press::Short(Key::Lap));
-    assert!(back <= 64_000, "turn back: {back} px");
+    assert!(back <= 64_500, "turn back: {back} px");
 }
 
 /// The overview shown whole (Back to it, the page round): the page cleared but for the TODAY card, which paints its
