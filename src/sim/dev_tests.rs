@@ -103,12 +103,12 @@ fn where_names_the_cursor_row() {
         Session::new().feed(b"where\n", app, Stats::default(), &mut pc);
         std::string::String::from_utf8(pc.got).unwrap()
     };
-    assert_eq!(ask(&app), "where OVERVIEW\n");
+    assert_eq!(ask(&app), "where Overview\n");
     app.press(&mut sim, Press::Long(Key::Page));
     app.press(&mut sim, Press::Short(Key::Page));
     let Screen::Menu(m, i) = app.screen() else { panic!("{:?}", app.screen()) };
     let label = app.menu_row(m, i).unwrap().0;
-    assert_eq!(ask(&app), format!("where MENU|{i}/{}|{}\n", app.rows(m), label.as_str()));
+    assert_eq!(ask(&app), format!("where Menu|{i}/{}|{}\n", app.rows(m), label.as_str()));
     assert_eq!(i, 1);
     // other screens by kind
     app.screen = Screen::Ride(2);
@@ -120,7 +120,7 @@ fn where_names_the_cursor_row() {
     // a cursor past the last row answers an empty label; the answer stays short (labels are 16 characters at most)
     app.screen = Screen::Menu(Menu::Settings, 99);
     let a = ask(&app);
-    assert!(a.starts_with("where SETTINGS|99/") && a.ends_with("|\n") && a.len() <= 54, "{a}");
+    assert!(a.starts_with("where Settings|99/") && a.ends_with("|\n") && a.len() <= 54, "{a}");
     // the longest titles and labels: cut by their types, never past the line
     for m in [Menu::Notifs, Menu::BtTrainers, Menu::Segments, Menu::Climbs] {
         app.screen = Screen::Menu(m, 0);

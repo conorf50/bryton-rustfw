@@ -109,7 +109,7 @@ pub fn left_text(m: u32) -> (Line<8>, &'static str) {
         l.push_u32(m / 1000);
         l.push_str(".");
         l.push_u32(m % 1000 / 100);
-        (l, "KM")
+        (l, "km")
     }
 }
 
@@ -170,7 +170,7 @@ pub struct Card<'a> {
 pub fn draw_card(c: &mut impl Canvas, card: &Card) {
     let grey = Style { fg: GREY, ..LABEL };
     let w = W - 16;
-    text::draw_in(c, &grey, 8, NAME_Y, w, Align::Centre, "SEGMENT DONE");
+    text::draw_in(c, &grey, 8, NAME_Y, w, Align::Centre, "Segment done");
     text::draw_in(c, &LABEL, 8, NAME_Y + 24, w, Align::Centre, card.name);
     text::draw_in(
         c,
@@ -184,7 +184,7 @@ pub fn draw_card(c: &mut impl Canvas, card: &Card) {
     let mut y = NAME_Y + 118;
     for (label, d) in card.rows.iter().flatten() {
         let mut l = Line::<16>::new();
-        l.push_str("VS ");
+        l.push_str("Vs ");
         l.push_str(label);
         text::draw(c, &LABEL, 12, y, Align::Left, l.as_str());
         let st = Style { fg: delta_color(Some(*d)), ..LABEL };
@@ -192,9 +192,9 @@ pub fn draw_card(c: &mut impl Canvas, card: &Card) {
         y += 24;
     }
     if card.new_pr {
-        text::draw_in(c, &Style { fg: GREEN, ..VALUE }, 8, y + 4, w, Align::Centre, "NEW PR");
+        text::draw_in(c, &Style { fg: GREEN, ..VALUE }, 8, y + 4, w, Align::Centre, "New PR");
     }
-    text::draw_in(c, &grey, 8, crate::ui::H - 24, w, Align::Centre, "ANY KEY");
+    text::draw_in(c, &grey, 8, crate::ui::H - 24, w, Align::Centre, "Any key");
 }
 
 #[cfg(test)]

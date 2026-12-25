@@ -876,7 +876,7 @@ pub fn push_distance<const N: usize>(l: &mut Line<N>, m: u32) {
     match m {
         ..1000 => {
             l.push_u32(m);
-            l.push_str(" M");
+            l.push_str(" m");
         }
         1000..10_000 => {
             l.push_u32(m / 1000);
@@ -884,11 +884,11 @@ pub fn push_distance<const N: usize>(l: &mut Line<N>, m: u32) {
                 l.push_str(".");
                 l.push_u32(m % 1000 / 100);
             }
-            l.push_str(" KM");
+            l.push_str(" km");
         }
         _ => {
             l.push_u32(m / 1000);
-            l.push_str(" KM");
+            l.push_str(" km");
         }
     }
 }
@@ -926,7 +926,7 @@ pub fn draw(
             run(&mut c, k, area.0, area.1, area.2, area.3, ui::BLACK);
             if area.0 >= 0 && area.1 >= 0 {
                 let grey = Style { fg: ui::GREY, ..LABEL };
-                text::draw(&mut c, &grey, area.0 as u32 + 8, area.1 as u32 + 8, Align::Left, "NO MAP");
+                text::draw(&mut c, &grey, area.0 as u32 + 8, area.1 as u32 + 8, Align::Left, "No map");
             }
         }
         Layer::None => run(&mut c, k, area.0, area.1, area.2, area.3, ui::BLACK),
@@ -934,7 +934,7 @@ pub fn draw(
     let Some(v) = view else {
         let (x, y) = (area.0 + area.2 / 2, area.1 + area.3 / 2 - LABEL.height() as i32 / 2);
         if x >= 0 && y >= 0 {
-            text::draw(&mut c, &Style { fg: ui::GREY, ..LABEL }, x as u32, y as u32, Align::Centre, "NO FIX");
+            text::draw(&mut c, &Style { fg: ui::GREY, ..LABEL }, x as u32, y as u32, Align::Centre, "No fix");
         }
         return;
     };
@@ -1145,7 +1145,7 @@ mod tests {
         }
         assert_eq!(
             (MIN_LEVEL..MIN_LEVEL + 6).map(said).collect::<std::vec::Vec<_>>(),
-            ["75 M", "100 M", "150 M", "200 M", "300 M", "400 M"]
+            ["75 m", "100 m", "150 m", "200 m", "300 m", "400 m"]
         );
     }
 

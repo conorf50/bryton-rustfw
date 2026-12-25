@@ -97,53 +97,53 @@ pub enum Menu {
 /// A menu's title (a page's is followed by its number).
 pub(crate) fn menu_title(m: Menu) -> &'static str {
     match m {
-        Menu::Main => "MENU",
-        Menu::Sensors => "SENSORS",
-        Menu::Pages => "PAGES",
-        Menu::PageList(ride::Profile::Road) => "ROAD PAGES",
-        Menu::PageList(ride::Profile::Indoor) => "INDOOR PAGES",
-        Menu::PageList(ride::Profile::Mtb) => "MTB PAGES",
-        Menu::PageList(_) => "ROAD PAGES", // GRAVEL, CX and COMMUTE ride the road set (never opened)
-        Menu::Settings => "SETTINGS",
-        Menu::Me => "ME",
-        Menu::Zones => "ZONES",
-        Menu::Display => "DISPLAY",
-        Menu::Bike => "BIKE",
-        Menu::System => "SYSTEM",
-        Menu::BuiltIn => "BUILT IN",
-        Menu::Storage => "STORAGE",
-        Menu::Ride(_) => "RIDE",
-        Menu::WorkoutNow => "WORKOUT",
-        Menu::CourseNow => "COURSE",
-        Menu::Page(_) => "PAGE ",
-        Menu::Edit(_) => "BOX ",
-        Menu::Fields(..) => "FIELD",
+        Menu::Main => "Menu",
+        Menu::Sensors => "Sensors",
+        Menu::Pages => "Pages",
+        Menu::PageList(ride::Profile::Road) => "Road pages",
+        Menu::PageList(ride::Profile::Indoor) => "Indoor pages",
+        Menu::PageList(ride::Profile::Mtb) => "MTB pages",
+        Menu::PageList(_) => "Road pages", // GRAVEL, CX and COMMUTE ride the road set (never opened)
+        Menu::Settings => "Settings",
+        Menu::Me => "Me",
+        Menu::Zones => "Zones",
+        Menu::Display => "Display",
+        Menu::Bike => "Bike",
+        Menu::System => "System",
+        Menu::BuiltIn => "Built in",
+        Menu::Storage => "Storage",
+        Menu::Ride(_) => "Ride",
+        Menu::WorkoutNow => "Workout",
+        Menu::CourseNow => "Course",
+        Menu::Page(_) => "Page ",
+        Menu::Edit(_) => "Box ",
+        Menu::Fields(..) => "Field",
         Menu::Group(_, _, g) => ui::FIELD_GROUPS.get(g).map_or("", |g| g.0),
         Menu::Gps => "GPS",
-        Menu::Stock => "FITNESS",
-        Menu::Alerts => "ALERTS",
-        Menu::History => "HISTORY",
-        Menu::Workouts => "WORKOUTS",
-        Menu::Steps => "WORKOUT",
-        Menu::Courses => "COURSES",
-        Menu::Segments => "SEGMENTS",
-        Menu::Climbs => "CLIMBS DONE",
-        Menu::Months => "MONTHS",
-        Menu::Phone => "PHONE",
-        Menu::Remote => "DI2 KEYS",
-        Menu::Notifs => "NOTIFICATIONS",
-        Menu::BtTrainers => "BT TRAINERS",
-        Menu::Places => "PLACES",
-        Menu::Place(_) => "PLACE",
-        Menu::Bikes => "BIKES",
+        Menu::Stock => "Fitness",
+        Menu::Alerts => "Alerts",
+        Menu::History => "History",
+        Menu::Workouts => "Workouts",
+        Menu::Steps => "Workout",
+        Menu::Courses => "Courses",
+        Menu::Segments => "Segments",
+        Menu::Climbs => "Climbs done",
+        Menu::Months => "Months",
+        Menu::Phone => "Phone",
+        Menu::Remote => "Di2 keys",
+        Menu::Notifs => "Notifications",
+        Menu::BtTrainers => "BT trainers",
+        Menu::Places => "Places",
+        Menu::Place(_) => "Place",
+        Menu::Bikes => "Bikes",
         Menu::BikeParts(k) => bike_name(k),
-        Menu::Part(_, p) => bikes::PART_NAMES.get(p).copied().unwrap_or("PART"),
+        Menu::Part(_, p) => bikes::PART_NAMES.get(p).copied().unwrap_or("Part"),
     }
 }
 
 /// A page's layout by its name ("CUSTOM" for one made in the editor).
 pub(crate) fn layout_text(l: &mut Line<12>, p: &page::Page) {
-    l.push_str(p.preset_id().and_then(ui::layout).map_or("CUSTOM", |(_, name)| name));
+    l.push_str(p.preset_id().and_then(ui::layout).map_or("Custom", |(_, name)| name));
 }
 
 impl App {
@@ -240,7 +240,7 @@ impl App {
                 match i {
                     _ if i == n => Some(Row::RampTest),
                     _ if i == n + 1 => Some(Row::RideCourse),
-                    0 if self.plan.calendar.get(0).is_none() => Some(Row::Empty("NONE PLANNED")),
+                    0 if self.plan.calendar.get(0).is_none() => Some(Row::Empty("None planned")),
                     _ => self.plan.calendar.get(i).map(|_| Row::Workout(i)),
                 }
             }
@@ -259,16 +259,16 @@ impl App {
                 match (FIXED.get(i), k) {
                     (Some(&s), _) => Some(Row::Set(s)),
                     (_, Some(0)) if n == 0 => {
-                        Some(Row::Empty(if s.is_some_and(Segments::ready) { "NONE ON CARD" } else { "READING CARD" }))
+                        Some(Row::Empty(if s.is_some_and(Segments::ready) { "None on card" } else { "Reading card" }))
                     }
                     (_, Some(k)) if k < n => Some(Row::Seg(k)),
                     (_, Some(k)) if k == n && s.is_some_and(|s| s.skipped > 0) => Some(Row::SegSkipped),
                     _ => None,
                 }
             }
-            Menu::Climbs if self.climbs_done.len() == 0 => (i == 0).then_some(Row::Empty("NONE YET")),
+            Menu::Climbs if self.climbs_done.len() == 0 => (i == 0).then_some(Row::Empty("None yet")),
             Menu::Climbs => self.climbs_done.get(i).map(|_| Row::Done(i)),
-            Menu::Months if self.pmc.load.months().is_empty() => (i == 0).then_some(Row::Empty("NONE YET")),
+            Menu::Months if self.pmc.load.months().is_empty() => (i == 0).then_some(Row::Empty("None yet")),
             Menu::Months => self.pmc.load.months().get(i).map(|_| Row::Month(i)),
             Menu::Phone => {
                 // FAST LINK only on a chip that has the larger MTU: elsewhere it would do nothing
@@ -279,16 +279,16 @@ impl App {
                     .or_else(|| (fast && i == n).then_some(Row::Phone(menu::PhoneRow::Fast)))
                     .or_else(|| (i == n + usize::from(fast)).then_some(Row::Open(Menu::Notifs)))
             }
-            Menu::Notifs if self.phone.inbox.is_empty() => (i == 0).then_some(Row::Empty("NO NOTIFICATIONS")),
+            Menu::Notifs if self.phone.inbox.is_empty() => (i == 0).then_some(Row::Empty("No notifications")),
             Menu::Notifs => self.phone.inbox.get(i).map(|_| Row::Notif(i)),
             Menu::BtTrainers if self.ftms.n_found == 0 => {
-                (i == 0).then_some(Row::Empty(if self.radio.scanning { "SEARCHING" } else { "NONE FOUND" }))
+                (i == 0).then_some(Row::Empty(if self.radio.scanning { "Searching" } else { "None found" }))
             }
             Menu::BtTrainers => (i < self.ftms.n_found).then_some(Row::BtFound(i)),
             // SAVE PLACE first, then the places (or the row that says none)
             Menu::Places => match i.checked_sub(1) {
                 None => Some(Row::SavePlace),
-                Some(0) if self.places.list.is_empty() => Some(Row::Empty("NONE SAVED")),
+                Some(0) if self.places.list.is_empty() => Some(Row::Empty("None saved")),
                 Some(k) => self.places.list.get(k).map(|_| Row::Place(k)),
             },
             Menu::Place(k) if k < self.places.list.len() => {
@@ -324,7 +324,7 @@ impl App {
         use core::fmt::Write;
         let mut l = Line::new();
         let _ = match self.screen {
-            Screen::Main => l.write_str("OVERVIEW"),
+            Screen::Main => l.write_str("Overview"),
             Screen::Ride(n) => write!(l, "RIDE {n}"),
             Screen::Menu(m, i) => {
                 let label = self.menu_row(m, i).map_or(Line::<16>::new(), |r| r.0);
@@ -343,7 +343,7 @@ impl App {
         // the fixed text of a row is the table's (Row::label); only the rows that depend on state are set here
         let edit_page = matches!(row, Row::Open(Menu::Page(_))) && matches!(menu, Menu::Ride(_));
         if edit_page {
-            label.push_str("EDIT THIS PAGE");
+            label.push_str("Edit this page");
         } else if let Some(text) = row.label() {
             label.push_str(text);
         }
@@ -353,10 +353,10 @@ impl App {
             Row::Ride(r) => {
                 use menu::RideRow;
                 if r == RideRow::Pause {
-                    label.push_str(if self.ride.state() == ride::State::Running { "PAUSE" } else { "RESUME" });
+                    label.push_str(if self.ride.state() == ride::State::Running { "Pause" } else { "Resume" });
                 }
                 if r == RideRow::Indoor {
-                    value.push_str(if self.indoors() { "ON" } else { "OFF" });
+                    value.push_str(if self.indoors() { "On" } else { "Off" });
                 }
             }
             Row::Open(Menu::Page(OVERVIEW | QUICK)) => {}
@@ -365,14 +365,14 @@ impl App {
                 layout_text(&mut value, self.page_ref(n)?);
             }
             Row::AutoScroll => match self.auto_secs() {
-                0 => value.push_str("OFF"),
+                0 => value.push_str("Off"),
                 s => {
                     value.push_u32(s);
                     value.push_str(" S");
                 }
             },
             Row::PageOp(n, o) => match o {
-                menu::PageOp::Show => value.push_str(if self.sw.meta.on(n) { "ON" } else { "OFF" }),
+                menu::PageOp::Show => value.push_str(if self.sw.meta.on(n) { "On" } else { "Off" }),
                 menu::PageOp::Rename => self.rename_text(n, &mut value),
                 _ => {}
             },
@@ -384,7 +384,7 @@ impl App {
             Row::Edit(r) => {
                 if r == menu::EditRow::DeletePage && self.edit.is_some_and(|e| e.more) {
                     label.clear();
-                    label.push_str("RESET MORE");
+                    label.push_str("Reset more");
                 }
                 self.edit_row_value(menu, r, &mut value, &mut color);
             }
@@ -398,13 +398,13 @@ impl App {
             Row::BtTrainer => {
                 let heard = self.ftms_on() && self.trainer_heard();
                 value.push_str(match (self.sensors_store.bt, self.ble) {
-                    (_, Some(v)) if !v.central => "NO LINK",
-                    (_, None) => "NO BLE",
-                    (None, _) => "OFF",
-                    (Some(_), _) if !self.ftms_on() => "ANT FIRST",
-                    (Some(_), _) if heard && self.ftms.control => "LINKED",
-                    (Some(_), _) if heard => "NO CONTROL",
-                    (Some(_), _) => "PAIRED",
+                    (_, Some(v)) if !v.central => "No link",
+                    (_, None) => "No BLE",
+                    (None, _) => "Off",
+                    (Some(_), _) if !self.ftms_on() => "ANT first",
+                    (Some(_), _) if heard && self.ftms.control => "Linked",
+                    (Some(_), _) if heard => "No control",
+                    (Some(_), _) => "Paired",
                 });
                 if heard {
                     color = ui::GREEN;
@@ -415,19 +415,19 @@ impl App {
                 let fec = d.proto == crate::fecble::Proto::Fec;
                 label.push_str(match (d.name().is_empty(), fec) {
                     (false, _) => d.name(),
-                    (true, false) => "FTMS TRAINER",
-                    (true, true) => "FE-C TRAINER",
+                    (true, false) => "Ftms trainer",
+                    (true, true) => "FE-C trainer",
                 });
                 value.push_str(if fec { "FE-C " } else { "FTMS " });
                 value.push_str(if d.rssi < 0 { "-" } else { "" });
                 value.push_u32(u32::from(d.rssi.unsigned_abs()));
             }
             Row::GiveUpSave => {
-                value.push_str("STUCK");
+                value.push_str("Stuck");
                 color = ui::RED;
             }
             Row::Drive => {
-                value.push_str(if self.emmc.lent() { "ON" } else { "OFF" });
+                value.push_str(if self.emmc.lent() { "On" } else { "Off" });
             }
             Row::Storage(s) => match s {
                 menu::StorageRow::Total => volume::size_text(&mut value, self.survey.total()),
@@ -487,20 +487,20 @@ impl App {
                     None => label.push_str(kind.name()),
                 }
                 match (self.ant, self.radio.sensors.get(k)?) {
-                    (false, _) => value.push_str(if self.ble.is_some() { "NO KEY" } else { "NO BLE" }),
-                    (true, _) if kind.network() == 1 && !self.di2 => value.push_str("NO KEY"),
-                    (true, Sensor::Off) => value.push_str("ADD"),
+                    (false, _) => value.push_str(if self.ble.is_some() { "No key" } else { "No BLE" }),
+                    (true, _) if kind.network() == 1 && !self.di2 => value.push_str("No key"),
+                    (true, Sensor::Off) => value.push_str("Add"),
                     (true, Sensor::Search) => match self.radio.found.at(kind) {
                         Some(id) => {
                             value.push_u32(u32::from(id.device));
                             value.push_str(" OK?");
                         }
-                        None => value.push_str("SEARCHING"),
+                        None => value.push_str("Searching"),
                     },
                     // heard lately: connected; paired but silent: looked for again
                     (true, Sensor::Paired(_)) => {
                         let heard = self.radio.heard(kind);
-                        value.push_str(if heard { "CONNECTED" } else { "SEARCHING" });
+                        value.push_str(if heard { "Connected" } else { "Searching" });
                         color = if heard { ui::GREEN } else { ui::GREY };
                     }
                 }
@@ -508,7 +508,7 @@ impl App {
             Row::Read(r @ (Reading::Lux | Reading::TempC | Reading::Hpa)) => {
                 let present = if r == Reading::Lux { self.chips.light } else { self.chips.baro };
                 match (r, self.light.auto.lux10(), self.baro) {
-                    _ if !present => value.push_str("NONE"),
+                    _ if !present => value.push_str("None"),
                     (Reading::Lux, Some(l), _) => value.push_u32(l / 10),
                     (Reading::TempC, _, Some((_, t))) => push_fixed(&mut value, i32::from(t), 2, 1),
                     (Reading::Hpa, _, Some((p, _))) => push_fixed(&mut value, p as i32, 1, 0),
@@ -518,13 +518,13 @@ impl App {
             Row::Read(r) => {
                 let p = self.gps.pvt;
                 match (r, p) {
-                    (Reading::Fix, None) => value.push_str("NO GPS"),
+                    (Reading::Fix, None) => value.push_str("No GPS"),
                     (Reading::Fix, Some(p)) => {
                         value.push_str(match p.fix {
-                            _ if !p.fix_ok => "NONE",
+                            _ if !p.fix_ok => "None",
                             2 => "2D",
                             3 => "3D",
-                            _ => "OTHER",
+                            _ => "Other",
                         });
                     }
                     (_, None) => return None,
@@ -560,7 +560,7 @@ impl App {
             }
             Row::Layout(n) => layout_text(&mut value, self.page_ref(n)?),
             Row::Field(n, f) => {
-                label.push_str("FIELD ");
+                label.push_str("Field ");
                 label.push_u32(f as u32 + 1);
                 value.push_str(self.page_ref(n)?.fields.get(f)?.label());
             }
@@ -575,7 +575,7 @@ impl App {
                 label.push_str(":");
                 label.push_2d(u32::from(mi));
                 push_trip(&mut value, r.dist_m, self.settings.imperial);
-                value.push_str(if self.settings.imperial { " MI" } else { " KM" });
+                value.push_str(if self.settings.imperial { " mi" } else { " km" });
             }
             Row::Notif(k) => {
                 // the sender (the app when it sent no title), and when it came
@@ -620,12 +620,12 @@ impl App {
             }
             Row::Phone(r) => {
                 use menu::PhoneRow;
-                let on = |v| if v { "ON" } else { "OFF" };
+                let on = |v| if v { "On" } else { "Off" };
                 let link = self.phone.link();
                 if r == PhoneRow::Status && link == Link::NoBle && self.ble.is_some() {
                     // the set-up failed: which command, and its error (hex), for the first runs on the unit
                     let (op, code) = self.rx.failed.unwrap_or((0, 0));
-                    value.push_str("ERR ");
+                    value.push_str("Err ");
                     for (v, n) in [(u32::from(op), 2), (code, 4)] {
                         for k in (0..n).rev() {
                             let d = (v >> (4 * k) & 0xf) as usize;
@@ -637,15 +637,15 @@ impl App {
                 value.push_str(match r {
                     PhoneRow::Status => match link {
                         Link::NoBle if self.ble.is_some() => "",
-                        Link::NoBle => "NO BLE",
-                        Link::Off => "OFF",
-                        Link::Pairing => "PAIRING",
-                        Link::Waiting => "WAITING",
-                        Link::Connected => "LINKED",
-                        Link::Secure => "SECURE",
+                        Link::NoBle => "No BLE",
+                        Link::Off => "Off",
+                        Link::Pairing => "Pairing",
+                        Link::Waiting => "Waiting",
+                        Link::Connected => "Linked",
+                        Link::Secure => "Secure",
                     },
-                    PhoneRow::Pair if link == Link::Pairing => "ON",
-                    PhoneRow::Forget if self.phone.bonded() => "BONDED",
+                    PhoneRow::Pair if link == Link::Pairing => "On",
+                    PhoneRow::Forget if self.phone.bonded() => "Bonded",
                     PhoneRow::Notify => on(self.phone.stored.notify),
                     PhoneRow::Keys => on(self.phone.stored.keys),
                     PhoneRow::Fast => on(self.phone.stored.fast),
@@ -660,7 +660,7 @@ impl App {
                     && self.page_ref(n)?.fields.get(f) == Some(&field)
                 {
                     color = ui::GREEN;
-                    value.push_str("ON");
+                    value.push_str("On");
                 }
             }
         }
@@ -887,7 +887,7 @@ impl App {
         self.menu.confirm = Some((menu, sel));
         let mut l = Line::<40>::new();
         l.push_str(what);
-        l.push_str("?\nSTART: YES BACK: NO");
+        l.push_str("?\nStart: yes Back: no");
         self.say(l.as_str());
         false
     }
@@ -908,7 +908,7 @@ impl App {
             Some(Row::Past(n)) => {
                 let Some(&r) = self.stock.index.get(n) else { return };
                 self.past.start(&r, self.settings.ftp, self.settings.imperial); // read over the next passes (App::step_past)
-                self.say("READING RIDE");
+                self.say("Reading ride");
             }
             Some(Row::Workout(k)) => self.open_workout(b, k),
             Some(Row::Course(k)) => self.follow_course(k),
@@ -927,7 +927,7 @@ impl App {
             // paired and in use: forgotten; behind an ANT+ trainer (ANT FIRST): searched again, to take its place
             Some(Row::BtTrainer) if self.ftms_on() => {
                 self.ftms_retry();
-                if self.confirmed(menu, sel, "FORGET BT TRAINER") {
+                if self.confirmed(menu, sel, "Forget BT trainer") {
                     self.ftms_forget(b);
                 }
             }
@@ -948,7 +948,7 @@ impl App {
             Some(Row::PartEvery(k, p)) => self.next_every(b, k, p),
             Some(Row::PartReset(k, p)) => {
                 let mut what = Line::<24>::new();
-                what.push_str("RESET ");
+                what.push_str("Reset ");
                 what.push_str(bikes::PART_NAMES.get(p).copied().unwrap_or(""));
                 if self.confirmed(menu, sel, what.as_str()) {
                     self.reset_part(b, k, p);
@@ -956,21 +956,21 @@ impl App {
             }
             Some(Row::Place(k)) => self.open(Screen::Menu(Menu::Place(k), 0)),
             Some(Row::DeletePlace(k)) => {
-                if self.confirmed(menu, sel, "DELETE PLACE") {
+                if self.confirmed(menu, sel, "Delete place") {
                     self.delete_place(k);
                     self.close();
                 }
             }
             Some(Row::Set(menu::Setting::Trip(_))) if self.ride.state() != ride::State::Idle => {
-                self.say("END THE RIDE FIRST")
+                self.say("End the ride first")
             }
             Some(Row::Set(menu::Setting::Trip(_))) if !self.settings_ready(b) => {}
             Some(Row::Set(menu::Setting::Trip(n)))
-                if self.confirmed(menu, sel, if n == 0 { "RESET TRIP 1" } else { "RESET TRIP 2" }) =>
+                if self.confirmed(menu, sel, if n == 0 { "Reset trip 1" } else { "Reset trip 2" }) =>
             {
                 self.settings.reset_trip(usize::from(n));
                 self.save_misc(b);
-                self.say(if n == 0 { "TRIP 1 RESET" } else { "TRIP 2 RESET" });
+                self.say(if n == 0 { "Trip 1 reset" } else { "Trip 2 reset" });
             }
             Some(Row::Set(menu::Setting::Trip(_) | menu::Setting::Odometer)) => {}
             Some(Row::Set(s)) => self.activate_setting(b, s),
@@ -1011,7 +1011,7 @@ impl App {
                 self.rescan();
             }
             Some(Row::Stock(menu::StockRow::Import)) if !self.settings_ready(b) => {}
-            Some(Row::Stock(menu::StockRow::Import)) if self.confirmed(menu, sel, "IMPORT SETTINGS") => {
+            Some(Row::Stock(menu::StockRow::Import)) if self.confirmed(menu, sel, "Import settings") => {
                 let _ = self.import_stock(b, false);
             }
             Some(Row::Stock(menu::StockRow::Import)) => {}
@@ -1049,7 +1049,7 @@ impl App {
             }
             // a set's page list: the editor works on that set (while a ride is open, on the ride's own only)
             Menu::PageList(set) if self.ride.state() != ride::State::Idle && set != self.ride_profile().page_set() => {
-                self.say("THE RIDE'S SET\nOPEN THAT ONE")
+                self.say("The ride's set\nOpen that one")
             }
             m => {
                 if let Menu::PageList(set) = m {
@@ -1088,19 +1088,19 @@ impl App {
                 self.leave_menus();
             }
             RideRow::StopWorkout => {
-                if !self.confirmed(menu, sel, "STOP WORKOUT") {
+                if !self.confirmed(menu, sel, "Stop workout") {
                     return;
                 }
                 if self.ramp_running() {
                     self.finish_ramp(); // the cool-down plays, the result shows
                 } else {
                     self.plan.player = None;
-                    self.say("WORKOUT STOPPED");
+                    self.say("Workout stopped");
                 }
                 self.leave_menus();
             }
             RideRow::StopCourse => {
-                if !self.confirmed(menu, sel, "STOP FOLLOWING") {
+                if !self.confirmed(menu, sel, "Stop following") {
                     return;
                 }
                 self.stop_course();
@@ -1112,7 +1112,7 @@ impl App {
             }
             RideRow::BackToStart => {
                 // a course followed would be replaced: ask first
-                if self.page_on(COURSE) && !self.confirmed(menu, sel, "REPLACE COURSE") {
+                if self.page_on(COURSE) && !self.confirmed(menu, sel, "Replace course") {
                     return;
                 }
                 self.back_to_start();
@@ -1129,12 +1129,12 @@ impl App {
     pub(crate) fn setting_edited(&mut self, s: menu::Setting, max_hr_before: u16) {
         match s {
             menu::Setting::BirthYear => match self.settings.max_hr_from_age(self.date.0) {
-                None if self.settings.birth_year > 0 => self.say("SET THE CLOCK"),
+                None if self.settings.birth_year > 0 => self.say("Set the clock"),
                 Some(true) => {
                     let mut l = crate::text::Line::<24>::new();
-                    l.push_str("MAX HR ");
+                    l.push_str("Max HR ");
                     l.push_u32(u32::from(self.settings.max_hr));
-                    l.push_str(" FROM AGE");
+                    l.push_str(" from age");
                     self.say(l.as_str());
                 }
                 _ => {}
@@ -1156,7 +1156,7 @@ impl App {
             return;
         }
         if !self.menu.editing && self.frozen_in_ride(s) {
-            self.say("NOT DURING A RIDE\nTRY AFTER THE RIDE");
+            self.say("Not during a ride\nTry after the ride");
             return;
         }
         if s.number().is_some() {
@@ -1214,11 +1214,11 @@ impl App {
             Some(Sensor::Paired(id)) if !heard && self.menu.confirm != Some((menu, sel)) => {
                 self.set_sensor(b, kind, Sensor::Paired(id));
                 self.menu.confirm = Some((menu, sel));
-                self.say("SEARCHING AGAIN\nSTART: FORGET");
+                self.say("Searching again\nStart: forget");
             }
             Some(Sensor::Paired(_)) => {
                 let mut l = Line::<40>::new();
-                l.push_str("FORGET ");
+                l.push_str("Forget ");
                 l.push_str(kind.name());
                 if self.confirmed(menu, sel, l.as_str()) {
                     self.set_sensor(b, kind, Sensor::Off);
@@ -1239,7 +1239,7 @@ impl App {
         match r {
             PhoneRow::Status => {}
             PhoneRow::Pair => self.phone_pair(b),
-            PhoneRow::Forget if self.confirmed(menu, sel, "FORGET THE PHONE") => self.phone_forget(b),
+            PhoneRow::Forget if self.confirmed(menu, sel, "Forget the phone") => self.phone_forget(b),
             PhoneRow::Forget => {}
             PhoneRow::Notify => self.phone.stored.notify = !self.phone.stored.notify,
             PhoneRow::Keys => self.phone.stored.keys = !self.phone.stored.keys,

@@ -215,7 +215,7 @@ fn the_quick_panel_has_the_remote_the_meter_and_the_light() {
     n.0 = 1; // the swipe down
     let line = power_line(&app);
     let value = |app: &App| app.quick_button().0;
-    assert_eq!(value(&app).as_str(), "ZERO");
+    assert_eq!(value(&app).as_str(), "Zero");
     n.0 += 1;
     tap(&mut app, &mut sim, line);
     assert_eq!((value(&app).as_str(), app.powercal.asking()), ("SURE?", false), "the first tap only arms");
@@ -236,7 +236,7 @@ fn the_quick_panel_has_the_remote_the_meter_and_the_light() {
     assert_eq!(app.decoders.battery_status(Kind::Power), Some(3));
     sim.save("quick_panel_sensors");
     run(&mut sim, &mut app, 6000);
-    assert_eq!(value(&app).as_str(), "ZERO", "the result gives way to ZERO after about 5 s");
+    assert_eq!(value(&app).as_str(), "Zero", "the result gives way to ZERO after about 5 s");
     super::tests::assert_consistent(&sim, &app);
 
     // the brightness: brighter, then AUTO at the bright end; darker down to the dimmest
@@ -273,7 +273,7 @@ fn the_quick_panel_has_the_remote_the_meter_and_the_light() {
     assert!(app.ride.state() == ride::State::Running);
     let line = power_line(&app);
     tap(&mut app, &mut sim, line);
-    assert_eq!(app.quick_button().0.as_str(), "ZERO", "riding: no arming, nothing said");
+    assert_eq!(app.quick_button().0.as_str(), "Zero", "riding: no arming, nothing said");
     assert!(app.quick.zero.0.is_none());
     swipe(&mut app, &mut sim, Dir::Up);
     assert!(matches!(app.screen(), Screen::Ride(_)), "closed over the page it opened on");
@@ -290,7 +290,7 @@ fn zero_on_the_quick_panel_needs_two_taps_in_time() {
     let line = power_line(&app);
     tap(&mut app, &mut sim, line);
     run(&mut sim, &mut app, 4500); // the arming lapses (3 s, the clock counts whole seconds)
-    assert_eq!(app.quick_button().0.as_str(), "ZERO", "reverted");
+    assert_eq!(app.quick_button().0.as_str(), "Zero", "reverted");
     super::tests::assert_consistent(&sim, &app);
     tap(&mut app, &mut sim, line);
     assert_eq!((app.quick_button().0.as_str(), app.powercal.asking()), ("SURE?", false), "late: only arms again");
@@ -300,7 +300,7 @@ fn zero_on_the_quick_panel_needs_two_taps_in_time() {
     tap(&mut app, &mut sim, line);
     assert_eq!(app.quick_button().0.as_str(), "SURE?");
     app.radio.heard_ms[Kind::Power as usize] = u32::MAX; // the meter is lost
-    assert_eq!(app.quick_button().0.as_str(), "ZERO", "cannot calibrate: SURE? is withdrawn");
+    assert_eq!(app.quick_button().0.as_str(), "Zero", "cannot calibrate: SURE? is withdrawn");
     tap(&mut app, &mut sim, line);
     assert!(app.quick.zero.0.is_none() && !app.powercal.asking());
     super::tests::assert_consistent(&sim, &app);
@@ -337,7 +337,7 @@ fn the_quick_panel_shows_only_what_is_paired() {
     assert_eq!(app.screen(), Screen::Quick);
     assert_eq!(app.quick_shape(), 0, "no meter, no sensor line");
     tap(&mut app, &mut sim, media_button(crate::ui::media::Button::Play));
-    assert_eq!(app.notes.text.as_str(), "NO PHONE");
+    assert_eq!(app.notes.text.as_str(), "No phone");
     // a tap where the POWER line would be does nothing
     tap(&mut app, &mut sim, (0, crate::ui::quick::SENSORS_Y, crate::ui::W, 16));
     assert_eq!(app.screen(), Screen::Quick);
@@ -475,7 +475,7 @@ fn strap_name_and_battery() {
     assert_eq!(app.field_text(crate::ui::Field::HrBatt).as_str(), "87%");
     let i = super::tests::row_in(&app, Menu::Sensors, crate::menu::Row::Sensor(Kind::Hr as usize));
     let (label, value, _) = app.menu_row(Menu::Sensors, i).unwrap();
-    assert_eq!((label.as_str(), value.as_str()), ("POLAR HR", "CONNECTED"));
+    assert_eq!((label.as_str(), value.as_str()), ("POLAR HR", "Connected"));
     run(&mut sim, &mut app, 4000);
     app.press(&mut sim, Press::Long(Key::Page));
     super::tests::to_row(&mut sim, &mut app, crate::menu::Row::Open(Menu::Sensors));

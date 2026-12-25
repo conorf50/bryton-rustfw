@@ -30,7 +30,7 @@ fn no_workout_while_the_card_is_lent() {
     assert_eq!(app.drive_on(&mut sim), Ok(()));
     let screen = app.screen();
     app.start_workout(0);
-    assert_eq!(app.notes.text.as_str(), "USB DRIVE ON");
+    assert_eq!(app.notes.text.as_str(), "USB drive on");
     assert!(app.plan.player.is_none() && app.ride.state() == ride::State::Idle);
     assert_eq!(app.screen(), screen);
 }
@@ -48,14 +48,14 @@ fn lent_to_the_computer_one_owner_at_a_time() {
     assert_eq!(app.drive_on(&mut sim), Err("CONNECT USB"));
     app.set_usb(&mut sim, UsbDot::Ready);
     app.press(&mut sim, Press::Short(Key::Start));
-    assert_eq!(app.drive_on(&mut sim), Err("END THE RIDE FIRST"));
-    assert_eq!(app.notes.text.as_str(), "END THE RIDE FIRST");
+    assert_eq!(app.drive_on(&mut sim), Err("End the ride first"));
+    assert_eq!(app.notes.text.as_str(), "End the ride first");
     run(&mut sim, &mut app, 3000);
     app.press(&mut sim, Press::Short(Key::Start)); // pause
     save_ride(&mut sim, &mut app); // end: saved at the next pass
     assert_eq!(app.drive_on(&mut sim), Err("RIDE NOT SAVED YET"));
     run(&mut sim, &mut app, 2000);
-    assert!(app.notes.list[0].as_str().ends_with("RIDE SAVED"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Ride saved"), "{}", app.notes.list[0].as_str());
 
     assert_eq!(app.drive_on(&mut sim), Ok(()));
     sim.emmc.cmds.clear();
@@ -95,7 +95,7 @@ fn lent_to_the_computer_one_owner_at_a_time() {
     assert_eq!(command(&mut sim, &mut app, &mut h, 10, 0, false, &[0; 6]).1, 1, "no medium any more");
 }
 
-/// A full card (the review of 2026-10-25): the ride's recording stops at once, "CARD FULL" said once, and the ride
+/// A full card (the review of 2026-10-25): the ride's recording stops at once, "Card full" said once, and the ride
 /// ended, the card is lent to the computer that would free it (it was refused for good: the ride never settled).
 #[test]
 fn a_full_card_never_holds_the_drive() {
@@ -108,7 +108,7 @@ fn a_full_card_never_holds_the_drive() {
     run(&mut sim, &mut app, 1000);
     app.press(&mut sim, Press::Short(Key::Start));
     run(&mut sim, &mut app, 10_000);
-    let full = app.notes.list.iter().filter(|n| n.as_str().ends_with("CARD FULL")).count();
+    let full = app.notes.list.iter().filter(|n| n.as_str().ends_with("Card full")).count();
     assert_eq!(full, 1, "{:?}", app.notes.list.iter().map(|n| n.as_str()).collect::<Vec<_>>());
     app.press(&mut sim, Press::Short(Key::Start)); // pause
     save_ride(&mut sim, &mut app); // end
@@ -157,7 +157,7 @@ fn a_cut_delete_not_finished_lends_the_drive_read_only() {
     app.drive_off();
     assert!(!app.drive_lent());
     assert_eq!(app.drive_on(&mut sim), Ok(()));
-    assert_eq!(app.notes.text.as_str(), "USB DRIVE ON");
+    assert_eq!(app.notes.text.as_str(), "USB drive on");
     assert!(!app.trash_check);
     assert!(file(&sim.emmc.image, "Rustfw/Deleted/261020080000.fit").is_some());
 }
@@ -178,7 +178,7 @@ fn a_delete_left_pending_on_a_full_card_is_put_back_before_lending() {
     assert!(app.trash_check);
     assert_eq!(app.drive_on(&mut sim), Ok(()));
     assert!(!app.trash_check, "settled: put back");
-    assert_eq!(app.notes.text.as_str(), "USB DRIVE ON");
+    assert_eq!(app.notes.text.as_str(), "USB drive on");
     assert!(file(&sim.emmc.image, "Activities/261020080000.fit").is_some(), "the ride back in \\Activities");
     assert_eq!(crate::fat::write::tests::fsck(&sim.emmc.image), Ok(0));
 }
@@ -226,7 +226,7 @@ fn a_ride_left_open_without_its_marker_lends_the_drive_read_only() {
     let n = (0..60).filter(|&s| crate::storage::trash::tests::file(&sim2.emmc.image, &named(s)).is_some()).count();
     assert_eq!(n, 1, "the old ride saved, once");
     assert_eq!(app.drive_on(&mut sim2), Ok(()));
-    assert_eq!(app.notes.text.as_str(), "USB DRIVE ON");
+    assert_eq!(app.notes.text.as_str(), "USB drive on");
     assert_eq!(crate::fat::write::tests::fsck(&sim2.emmc.image), Ok(0));
 }
 
@@ -259,7 +259,7 @@ fn a_damaged_rustfw_folder_lends_the_drive_writable() {
     app.set_usb(&mut sim, UsbDot::Ready);
     run(&mut sim, &mut app, 1000);
     assert_eq!(app.drive_on(&mut sim), Ok(()));
-    assert_eq!(app.notes.text.as_str(), "USB DRIVE ON");
+    assert_eq!(app.notes.text.as_str(), "USB drive on");
 }
 
 /// USB DRIVE in the SYSTEM menu: Select lends the card (the row says ON), Select again takes it back.
@@ -271,7 +271,7 @@ fn the_device_menu_row() {
     app.show(&mut sim);
     app.input(&mut sim, Input::Select);
     assert!(app.drive_lent());
-    assert_eq!(app.menu_row(Menu::System, row).unwrap().1.as_str(), "ON");
+    assert_eq!(app.menu_row(Menu::System, row).unwrap().1.as_str(), "On");
     app.input(&mut sim, Input::Select);
     assert!(!app.drive_lent());
 }
@@ -352,7 +352,7 @@ fn a_delete_cut_halfway_is_finished_before_lending() {
 /// A save failing after its step 4 (storage/recorder/mod.rs: the ride's entry removed, the new one not written) and unable to
 /// name the ride again in `\Rustfw\Rides` (its directory failing too): stuck. The marker stays and the drive is
 /// lent read only (MODE SENSE write protected: the owner copies what is on the card, no computer's fsck writes the
-/// nameless chain); a Start says the new ride waits ("NOT RECORDING: CARD"); once the card is well the old ride is
+/// nameless chain); a Start says the new ride waits ("Not recording: card"); once the card is well the old ride is
 /// saved, the new one recorded, and when it is saved the drive is lent as ever.
 #[test]
 fn a_save_stuck_after_its_step_4_lends_the_drive_read_only() {
@@ -382,16 +382,16 @@ fn a_save_stuck_after_its_step_4_lends_the_drive_read_only() {
     app.press(&mut sim, Press::Short(Key::Start)); // the ride's card closed
     app.press(&mut sim, Press::Short(Key::Start));
     assert_eq!(app.ride.state(), ride::State::Running);
-    assert!(app.notes.list[0].as_str().ends_with("NOT RECORDING: CARD"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Not recording: card"), "{}", app.notes.list[0].as_str());
     sim.emmc.bad.clear();
     run(&mut sim, &mut app, 300_000);
-    assert!(app.notes.list.iter().any(|n| n.as_str().ends_with("RIDE SAVED")));
+    assert!(app.notes.list.iter().any(|n| n.as_str().ends_with("Ride saved")));
     assert_eq!(app.rec.clean.phase(), recorder::Phase::Recording, "the new ride recorded");
     app.press(&mut sim, Press::Short(Key::Start)); // pause
     save_ride(&mut sim, &mut app);
     run(&mut sim, &mut app, 3000);
     assert_eq!(app.drive_on(&mut sim), Ok(()));
-    assert_eq!(app.notes.text.as_str(), "USB DRIVE ON");
+    assert_eq!(app.notes.text.as_str(), "USB drive on");
 }
 
 /// The sectors of folder `path`'s first cluster on the volume `img`.
@@ -441,8 +441,8 @@ fn discarding_a_held_ride_saves_the_last_one() {
     assert_eq!(fits_in(&sim.emmc.image, "Rustfw/Discarded") + fits_in(&sim.emmc.image, "Rustfw/Discarded/Full"), 0);
 }
 
-/// "NOT RECORDING: CARD" as soon as a ride held behind the last one's save is known not to be recorded (that save
-/// stuck), not at the next of the every-5-minutes "NOT SAVING" notices.
+/// "Not recording: card" as soon as a ride held behind the last one's save is known not to be recorded (that save
+/// stuck), not at the next of the every-5-minutes "Not saving" notices.
 #[test]
 fn a_held_ride_is_said_once_the_save_is_stuck() {
     let (mut sim, mut app) = started(true);
@@ -457,7 +457,7 @@ fn a_held_ride_is_said_once_the_save_is_stuck() {
     app.press(&mut sim, Press::Short(Key::Start)); // the ride's card closed
     app.press(&mut sim, Press::Short(Key::Start)); // a new ride, held
     assert!(app.rec.clean.pending() && !app.rec.clean.held());
-    let said = |app: &App| app.notes.list.iter().filter(|n| n.as_str().ends_with("NOT RECORDING: CARD")).count();
+    let said = |app: &App| app.notes.list.iter().filter(|n| n.as_str().ends_with("Not recording: card")).count();
     assert_eq!(said(&app), 0);
     let mut ms = 0;
     while !app.rec.clean.held() && ms < 300_000 {
@@ -468,7 +468,7 @@ fn a_held_ride_is_said_once_the_save_is_stuck() {
     assert_eq!(said(&app), 1, "said when it became so");
 }
 
-/// GIVE UP SAVE (app/riding.rs, storage/recorder/mod.rs "GIVE UP SAVE"): no such row while no save is stuck; on a save stuck
+/// GIVE UP SAVE (app/riding.rs, storage/recorder/mod.rs "Give up save"): no such row while no save is stuck; on a save stuck
 /// after its step 4 (as above), a ride held behind it, first in SYSTEM. Two banners of explanation, then asked
 /// twice; Back drops it at any step (from the start again). Then the ride is named in `\Rustfw\Rescue` (the rides
 /// folder failing to write), or, on a card under the full copy's reserve (no folder made there), given up: its
@@ -506,10 +506,10 @@ fn give_up_save_frees_a_stuck_save() {
         app.open(Screen::Menu(Menu::System, 0));
         app.show(&mut sim);
         const ASK: [&str; 4] = [
-            "THE RIDE STAYS ON\nTHE CARD, UNNAMED.",
+            "The ride stays on\nthe card, unnamed.",
             "COPY THE CARD FIRST\n(USB, READ ONLY).",
-            "GIVE UP SAVE?\nSTART: YES BACK: NO",
-            "SURE: GIVE UP SAVE?\nSTART: YES BACK: NO",
+            "Give up save?\nStart: yes Back: no",
+            "Sure: give up save?\nStart: yes Back: no",
         ];
         for back_at in 1..=ASK.len() {
             for text in &ASK[..back_at] {
@@ -525,7 +525,7 @@ fn give_up_save_frees_a_stuck_save() {
         }
         app.input(&mut sim, Input::Select); // the second YES
         assert!(!app.rec.clean.stuck() && !rows(&app).contains(&menu::Row::GiveUpSave));
-        let said = if nearly_full { "GIVEN UP: COPY THE CARD" } else { "KEPT IN RUSTFW/RESCUE" };
+        let said = if nearly_full { "Given up: copy the card" } else { "KEPT IN RUSTFW/RESCUE" };
         assert!(app.notes.list[0].as_str().ends_with(said), "{}", app.notes.list[0].as_str());
         let fsck = crate::fat::write::tests::fsck(&sim.emmc.image);
         if nearly_full {
@@ -544,7 +544,7 @@ fn give_up_save_frees_a_stuck_save() {
         let held_s = app.ride.timer_s();
         save_ride(&mut sim, &mut app);
         run(&mut sim, &mut app, 3000);
-        assert!(app.notes.list.iter().any(|n| n.as_str().ends_with("RIDE SAVED")));
+        assert!(app.notes.list.iter().any(|n| n.as_str().ends_with("Ride saved")));
         // the ride given up (kept in Rescue, or lost) paid nothing to the trips: only the held ride's time is in
         assert!(held_s > 0);
         run(&mut sim, &mut app, 20_000);
@@ -559,7 +559,7 @@ fn give_up_save_frees_a_stuck_save() {
         );
         assert_eq!(st.due.1 + app.settings.trip_s[0], held_s, "nearly_full {nearly_full}");
         assert_eq!(app.drive_on(&mut sim), Ok(()));
-        assert_eq!(app.notes.text.as_str(), "USB DRIVE ON", "writable again");
+        assert_eq!(app.notes.text.as_str(), "USB drive on", "writable again");
     }
 }
 

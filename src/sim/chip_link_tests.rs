@@ -669,7 +669,7 @@ fn a_broken_link_is_not_a_trainer_refusal() {
         s.sleep_ms(POLL_MS);
         assert!(!app.tlink.no_control, "control off by a mis-framed link");
     }
-    assert!(app.notes.list.iter().all(|n| !n.as_str().contains("TRAINER CONTROL FAILED")));
+    assert!(app.notes.list.iter().all(|n| !n.as_str().contains("Trainer control failed")));
 }
 
 /// `dev.py nrfoff`: the switch-off on a running unit, then the radio comes back through the watchdog's reset; the

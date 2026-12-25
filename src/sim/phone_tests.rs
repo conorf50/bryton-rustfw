@@ -107,7 +107,7 @@ fn media_keys_and_now_playing() {
     app.input(&mut sim, Input::Touch(Gesture::Hold(120, 160))); // the shutter
     run(&mut sim, &mut app, 3000);
     app.media(&mut sim, crate::phone::Media::SkipFwd, false);
-    assert_eq!(app.notes.text.as_str(), "NOT IN THIS APP", "not in the phone's list: not sent");
+    assert_eq!(app.notes.text.as_str(), "Not in this app", "not in the phone's list: not sent");
     let ph = sim.nordic.phone.as_ref().unwrap();
     assert_eq!(ph.commands, [2, 3, 4, 5], "toggle, next, previous, volume up: AMS");
     assert_eq!(ph.reports, [0x08, 0], "volume up pressed and released: HID");
@@ -232,7 +232,7 @@ fn the_bonded_phone_comes_back() {
     assert_eq!(sim2.nordic.phone.as_ref().unwrap().reports, [0x01, 0], "play / pause over HID");
 
     app.activate(&mut sim2, Menu::Phone, 5); // FORGET: asked first
-    assert!(app.notes.text.as_str().starts_with("FORGET THE PHONE?") && app.phone.bonded());
+    assert!(app.notes.text.as_str().starts_with("Forget the phone?") && app.phone.bonded());
     app.activate(&mut sim2, Menu::Phone, 5); // confirmed
     run(&mut sim2, &mut app, 500);
     assert_eq!(app.phone.link(), Link::Off);
@@ -315,7 +315,7 @@ fn a_refused_setup_is_named() {
     let mut app = App::start(&mut sim, None);
     app.activate(&mut sim, Menu::Phone, 1);
     assert_eq!(app.phone.link(), Link::NoBle);
-    assert_eq!(app.menu_row(Menu::Phone, 0).unwrap().1.as_str(), "ERR A2/0004");
+    assert_eq!(app.menu_row(Menu::Phone, 0).unwrap().1.as_str(), "Err A2/0004");
 }
 
 /// ANT+ goes on while the phone pairs and talks: the strap's heart rate keeps coming.
@@ -438,7 +438,7 @@ fn notifications_list_and_detail() {
     // nothing yet: the list says so
     app.input(&mut sim, Input::Touch(Gesture::Tap(120, (ui::NOTICES_Y + 10) as u16)));
     assert_eq!(app.screen(), Screen::Menu(Menu::Notifs, 0));
-    assert_eq!(app.menu_row(Menu::Notifs, 0).unwrap().0.as_str(), "NO NOTIFICATIONS");
+    assert_eq!(app.menu_row(Menu::Notifs, 0).unwrap().0.as_str(), "No notifications");
     sim.save("notifs_empty");
     app.input(&mut sim, Input::Back);
     assert_eq!(app.screen(), Screen::Main);

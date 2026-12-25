@@ -18,7 +18,7 @@ fn idle_five_minutes_switches_off_with_a_warning() {
     run(&mut sim, &mut app, 285_000);
     assert!(!sim.standby);
     run(&mut sim, &mut app, 6000);
-    assert!(app.notes.ms.is_some() && app.notes.text.as_str() == "SWITCHING OFF", "warned 10 s before");
+    assert!(app.notes.ms.is_some() && app.notes.text.as_str() == "Switching off", "warned 10 s before");
     run(&mut sim, &mut app, 20_000);
     assert!(sim.standby && !sim.display_on);
 }
@@ -50,7 +50,7 @@ fn the_warning_lights_the_screen_and_a_key_cancels() {
     let (mut sim, mut app) = fresh();
     app.settings.light_timeout = 1; // 10 s
     run(&mut sim, &mut app, 296_000);
-    assert!(app.notes.text.as_str() == "SWITCHING OFF" && app.light.shown > 0, "warned, light on");
+    assert!(app.notes.text.as_str() == "Switching off" && app.light.shown > 0, "warned, light on");
     let at = sim.ms + 100;
     page_at(&mut sim, at);
     run(&mut sim, &mut app, 250_000);

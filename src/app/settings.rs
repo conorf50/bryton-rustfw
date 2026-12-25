@@ -449,7 +449,7 @@ impl Settings {
 }
 
 /// TARGET's choices: AUTO is the PR if the file has one, else the KOM.
-pub const SEGMENT_TARGETS: [&str; 5] = ["AUTO", "PR", "KOM", "QOM", "RECENT"];
+pub const SEGMENT_TARGETS: [&str; 5] = ["Auto", "PR", "KOM", "QOM", "Recent"];
 
 impl Settings {
     /// The auto lap's limits for [`ride::Ride::lap_reached`]: metres and seconds, 0 for none.
@@ -471,7 +471,7 @@ pub const SUNSET_LEAD_MIN: [u16; 4] = [0, 15, 30, 60];
 /// CHAINRINGS presets: a name and the teeth, smallest ring first (the Di2's front gear 1; 0 for a 1x system, which
 /// reports no front, uses the first). Entry 0 is OFF. Front 1 = smallest is inferred (Di2 reports positions only).
 pub const CHAINRINGS: [(&str, &[u8]); 6] = [
-    ("OFF", &[]),
+    ("Off", &[]),
     ("50/34", &[34, 50]),
     ("52/36", &[36, 52]),
     ("53/39", &[39, 53]),
@@ -482,7 +482,7 @@ pub const CHAINRINGS: [(&str, &[u8]); 6] = [
 /// CASSETTE presets: a name and the teeth, smallest cog first. The Di2's rear gear 1 is the largest cog (inferred),
 /// so gear `n` of a cassette is `teeth[len - n]`. Shimano's published 11 and 12-speed ratios.
 pub const CASSETTES: [(&str, &[u8]); 7] = [
-    ("OFF", &[]),
+    ("Off", &[]),
     ("11-28/11", &[11, 12, 13, 14, 15, 17, 19, 21, 23, 25, 28]),
     ("11-30/11", &[11, 12, 13, 14, 15, 17, 19, 21, 24, 27, 30]),
     ("11-32/11", &[11, 12, 13, 14, 16, 18, 20, 22, 25, 28, 32]),
@@ -513,7 +513,7 @@ impl Settings {
         let n = name.iter().position(|&b| b == 0).unwrap_or(name.len());
         match name.get(..n).and_then(|b| core::str::from_utf8(b).ok()) {
             Some(s) if !s.is_empty() => s,
-            _ => "DARK",
+            _ => "Dark",
         }
     }
 
@@ -926,17 +926,17 @@ impl Settings {
             Setting::Wheel => l.push_u32(u32::from(self.wheel_mm)),
             Setting::Light => match LIGHT_LEVELS.get(self.light_level) {
                 Some(&v) => l.push_u32(u32::from(v)),
-                None => l.push_str("AUTO"),
+                None => l.push_str("Auto"),
             },
-            Setting::Touch => l.push_str(if self.touch { "ON" } else { "OFF" }),
-            Setting::ClimbsAhead => l.push_str(if self.ahead { "ON" } else { "OFF" }),
+            Setting::Touch => l.push_str(if self.touch { "On" } else { "Off" }),
+            Setting::ClimbsAhead => l.push_str(if self.ahead { "On" } else { "Off" }),
             Setting::GnssSystems => l.push_str(gnss::SYSTEMS.get(self.gnss_systems).copied().unwrap_or("?")),
             Setting::BatterySaver => l.push_str(match self.saver {
-                SaverMode::Off => "OFF",
-                SaverMode::On => "ON",
-                SaverMode::Auto => "AUTO",
+                SaverMode::Off => "Off",
+                SaverMode::On => "On",
+                SaverMode::Auto => "Auto",
             }),
-            Setting::PowerMatch => l.push_str(if self.power_match { "ON" } else { "OFF" }),
+            Setting::PowerMatch => l.push_str(if self.power_match { "On" } else { "Off" }),
             Setting::LevelStep => l.push_u32(u32::from(LEVEL_STEPS.get(self.level_step).copied().unwrap_or(1))),
             Setting::SlopeScale => {
                 l.push_u32(u32::from(SLOPE_SCALES.get(self.slope_scale).copied().unwrap_or(100)));
@@ -944,56 +944,56 @@ impl Settings {
             }
             Setting::Lthr if self.lthr == 0 => l.push_str("--"),
             Setting::Lthr => l.push_u32(u32::from(self.lthr)),
-            Setting::ZonesBy => l.push_str(if self.zones_lthr { "LTHR" } else { "MAX HR" }),
+            Setting::ZonesBy => l.push_str(if self.zones_lthr { "LTHR" } else { "Max HR" }),
             Setting::Zone(n) => l.push_u32(u32::from(self.zones().upper().get(usize::from(n)).copied().unwrap_or(0))),
-            Setting::ZonesReset => l.push_str(if self.zone_custom { "CUSTOM" } else { "DEFAULT" }),
-            Setting::Sex => l.push_str(if self.female { "FEMALE" } else { "MALE" }),
+            Setting::ZonesReset => l.push_str(if self.zone_custom { "Custom" } else { "Default" }),
+            Setting::Sex => l.push_str(if self.female { "Female" } else { "Male" }),
             Setting::BirthYear if self.number_get(s) == 0 => l.push_str("--"),
             Setting::BirthYear => l.push_u32(u32::from(self.number_get(s))),
             Setting::PowerSmooth => {
                 l.push_u32(POWER_SMOOTH_S.get(self.power_smooth).copied().unwrap_or(1));
-                l.push_str(" S");
+                l.push_str(" s");
             }
-            Setting::AutoLap => l.push_str(["OFF", "DISTANCE", "TIME"].get(self.auto_lap).copied().unwrap_or("OFF")),
-            Setting::LiveSegments => l.push_str(if self.live_segments { "ON" } else { "OFF" }),
-            Setting::SegTarget => l.push_str(SEGMENT_TARGETS.get(self.seg_target).copied().unwrap_or("AUTO")),
-            Setting::Sound => l.push_str(if self.sound { "ON" } else { "OFF" }),
-            Setting::StartReminder => l.push_str(if self.start_reminder { "ON" } else { "OFF" }),
-            Setting::ReadyCheck => l.push_str(if self.ready_check { "ON" } else { "OFF" }),
+            Setting::AutoLap => l.push_str(["Off", "Distance", "Time"].get(self.auto_lap).copied().unwrap_or("Off")),
+            Setting::LiveSegments => l.push_str(if self.live_segments { "On" } else { "Off" }),
+            Setting::SegTarget => l.push_str(SEGMENT_TARGETS.get(self.seg_target).copied().unwrap_or("Auto")),
+            Setting::Sound => l.push_str(if self.sound { "On" } else { "Off" }),
+            Setting::StartReminder => l.push_str(if self.start_reminder { "On" } else { "Off" }),
+            Setting::ReadyCheck => l.push_str(if self.ready_check { "On" } else { "Off" }),
             Setting::SteepDescent => match STEEP_DESCENT_PCT.get(self.steep_descent).copied().unwrap_or(0) {
-                0 => l.push_str("OFF"),
+                0 => l.push_str("Off"),
                 p => {
                     l.push_u32(u32::from(p));
                     l.push_str(" %");
                 }
             },
             Setting::SunsetAlert => match SUNSET_LEAD_MIN.get(self.sunset_alert).copied().unwrap_or(0) {
-                0 => l.push_str("OFF"),
+                0 => l.push_str("Off"),
                 m => {
                     l.push_u32(u32::from(m));
-                    l.push_str(" MIN");
+                    l.push_str(" min");
                 }
             },
             Setting::Chainrings => match CHAINRINGS.get(self.chainrings) {
                 Some((name, _)) if self.chainrings > 0 => l.push_str(name),
-                _ => l.push_str("OFF"),
+                _ => l.push_str("Off"),
             },
             Setting::Cassette => match CASSETTES.get(self.cassette) {
                 Some((name, _)) if self.cassette > 0 => l.push_str(name),
-                _ => l.push_str("OFF"),
+                _ => l.push_str("Off"),
             },
-            Setting::ClimbsMedium => l.push_str(if self.climbs_medium { "MEDIUM+" } else { "ALL" }),
-            Setting::MapUp => l.push_str(if self.map_up { "HEADING UP" } else { "NORTH UP" }),
-            Setting::MapTurn => l.push_str(if self.map_turn { "ON" } else { "OFF" }),
-            Setting::ClimbPage => l.push_str(if self.climb_page { "ON" } else { "OFF" }),
-            Setting::QuickStatus => l.push_str(if self.quick_status { "ON" } else { "OFF" }),
+            Setting::ClimbsMedium => l.push_str(if self.climbs_medium { "Medium+" } else { "All" }),
+            Setting::MapUp => l.push_str(if self.map_up { "Heading up" } else { "North up" }),
+            Setting::MapTurn => l.push_str(if self.map_turn { "On" } else { "Off" }),
+            Setting::ClimbPage => l.push_str(if self.climb_page { "On" } else { "Off" }),
+            Setting::QuickStatus => l.push_str(if self.quick_status { "On" } else { "Off" }),
             Setting::DateFormat => l.push_str(match self.date_fmt {
                 DateFormat::Dmy => "D/M/Y",
                 DateFormat::Mdy => "M/D/Y",
                 DateFormat::Ymd => "Y-M-D",
             }),
             Setting::TimeZone => match self.zone_min() {
-                None => l.push_str("CLOCK"),
+                None => l.push_str("Clock"),
                 // "+1", "-3:30", "+12:45": short enough for the row while it is edited
                 Some(z) => {
                     let (h, m) = (u32::from(z.unsigned_abs() / 60), u32::from(z.unsigned_abs() % 60));
@@ -1006,52 +1006,52 @@ impl Settings {
                 }
             },
             Setting::DaylightSaving => l.push_str(match self.dst {
-                Dst::Off => "OFF",
+                Dst::Off => "Off",
                 Dst::Eu => "EU",
                 Dst::Us => "US",
             }),
-            Setting::Units => l.push_str(if self.imperial { "IMPERIAL" } else { "METRIC" }),
+            Setting::Units => l.push_str(if self.imperial { "Imperial" } else { "Metric" }),
             Setting::Temp => l.push_str(if self.temp_f { "F" } else { "C" }),
             Setting::AutoPause => match AUTO_PAUSE_KMH.get(self.auto_pause) {
-                Some(0) | None => l.push_str("AUTO"), // the profile's own rule
-                Some(255) => l.push_str("OFF"),
+                Some(0) | None => l.push_str("Auto"), // the profile's own rule
+                Some(255) => l.push_str("Off"),
                 Some(&k) => {
                     l.push_u32(u32::from(k));
-                    l.push_str(" KM/H");
+                    l.push_str(" km/h");
                 }
             },
             Setting::Trip(n) => {
                 let m = self.trip_m.get(usize::from(n)).copied().unwrap_or(0);
                 super::fields::push_trip(l, m, self.imperial);
-                l.push_str(if self.imperial { " MI" } else { " KM" });
+                l.push_str(if self.imperial { " mi" } else { " km" });
             }
             Setting::Odometer => {
                 super::fields::push_trip(l, self.odo_m, self.imperial);
-                l.push_str(if self.imperial { " MI" } else { " KM" });
+                l.push_str(if self.imperial { " mi" } else { " km" });
             }
             Setting::LapKm => l.push_u32(u32::from(self.lap_km)),
             Setting::LapMin => l.push_u32(u32::from(self.lap_min)),
-            Setting::Theme if self.auto_theme => l.push_str("AUTO"),
+            Setting::Theme if self.auto_theme => l.push_str("Auto"),
             Setting::Theme => l.push_str(self.theme_name()),
             Setting::DayTheme => l.push_str(Self::name_of(&self.day_theme)),
             Setting::NightTheme => l.push_str(Self::name_of(&self.night_theme)),
             Setting::GpsPower => l.push_str(match self.gps_power {
-                GpsPower::Auto => "AUTO",
-                GpsPower::Full => "FULL",
-                GpsPower::Saver => "SAVER",
+                GpsPower::Auto => "Auto",
+                GpsPower::Full => "Full",
+                GpsPower::Saver => "Saver",
             }),
             Setting::AutoOff => match AUTO_OFF_MIN.get(self.auto_off) {
                 Some(&m) if m > 0 => {
                     l.push_u32(m);
-                    l.push_str(" MIN");
+                    l.push_str(" min");
                 }
-                _ => l.push_str("OFF"),
+                _ => l.push_str("Off"),
             },
             Setting::LightOff => match LIGHT_TIMEOUTS_S.get(self.light_timeout) {
-                Some(0) | None => l.push_str("NEVER"),
+                Some(0) | None => l.push_str("Never"),
                 Some(&t) => {
                     l.push_u32(t);
-                    l.push_str(" S");
+                    l.push_str(" s");
                 }
             },
             Setting::MaxHr => l.push_u32(u32::from(self.max_hr)),
@@ -1073,7 +1073,7 @@ impl Settings {
                     Setting::Drink => self.drink_min,
                     _ => self.hr_alert,
                 };
-                if v == 0 { l.push_str("OFF") } else { l.push_u32(u32::from(v)) }
+                if v == 0 { l.push_str("Off") } else { l.push_u32(u32::from(v)) }
             }
             Setting::Limit(n) => match self.limits.get(usize::from(n)) {
                 Some(&v) if v > 0 && n == alerts::LIM_DFA => {
@@ -1088,7 +1088,7 @@ impl Settings {
                     l.push_u32((u32::from(v) * 6214 + 5000) / 10_000)
                 }
                 Some(&v) if v > 0 => l.push_u32(u32::from(v)),
-                _ => l.push_str("OFF"),
+                _ => l.push_str("Off"),
             },
             Setting::Altitude => {
                 let m = i32::from(self.alt_m) - ALT_MENU_OFFSET;
@@ -1097,7 +1097,7 @@ impl Settings {
                 }
                 l.push_u32(m.unsigned_abs());
             }
-            Setting::BikeProfile => l.push_str(self.profile.map_or("AUTO", ride::Profile::name)),
+            Setting::BikeProfile => l.push_str(self.profile.map_or("Auto", ride::Profile::name)),
             Setting::Remote(n) => l.push_str(self.remote.get(usize::from(n)).map_or("", |a| a.name())),
         }
     }

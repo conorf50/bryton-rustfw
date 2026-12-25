@@ -626,7 +626,7 @@ fn a_card_stall_inside_a_checkpoint_keeps_the_radio_drained_and_the_ride() {
         r.press(Press::Long(Key::Start));
         r.press(Press::Short(Key::Start)); // SAVE is the default
         r.run(5000);
-        assert!(r.app.notes.list[0].as_str().ends_with("RIDE SAVED"), "{stall} ms: {}", r.app.notes.list[0].as_str());
+        assert!(r.app.notes.list[0].as_str().ends_with("Ride saved"), "{stall} ms: {}", r.app.notes.list[0].as_str());
         let times = super::recorder_tests::record_times(&r.sim.emmc.image, &std::format!("Activities/{name}.fit"));
         let dropped = r.app.rec.clean.dropped;
         assert!(

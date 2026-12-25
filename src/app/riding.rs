@@ -22,7 +22,7 @@ impl App {
     /// Start, pause or resume the ride from a key, saying so; a new ride also resets the power totals.
     pub(crate) fn start_pause(&mut self) {
         if self.emmc.lent() {
-            return self.say("USB DRIVE ON"); // no ride while the computer has the card (drive_on refuses the reverse)
+            return self.say("USB drive on"); // no ride while the computer has the card (drive_on refuses the reverse)
         }
         let ev = self.ride.start_pause();
         if ev == ride::Event::Start {
@@ -48,9 +48,9 @@ impl App {
         // a new ride: the ready card replaces RIDE STARTED (the recording starts below, at the press, in either case)
         if ev != ride::Event::Start || !self.ready_card() {
             let text = match ev {
-                ride::Event::Start => "RIDE STARTED",
-                ride::Event::Pause => "PAUSED: HOLD START TO END",
-                _ => "RESUMED",
+                ride::Event::Start => "Ride started",
+                ride::Event::Pause => "Paused: hold start to end",
+                _ => "Resumed",
             };
             // a start stays Info: the notices it adds (INDOOR RIDE...) replace it; a pause or resume is the key's answer
             self.say_as(text, if ev == ride::Event::Start { Banner::Info } else { Banner::Key });
@@ -114,7 +114,7 @@ impl App {
         let r = &self.ride;
         let (s, m) = (r.last_lap_s().unwrap_or(0), r.last_lap_dist_m());
         let mut l = Line::<40>::new();
-        l.push_str("LAP ");
+        l.push_str("Lap ");
         l.push_u32(r.laps());
         l.push_str(" ");
         push_clock(&mut l, s);
@@ -133,13 +133,13 @@ impl App {
                 l.push_u32(v / 10);
                 l.push_str(".");
                 l.push_u32(v % 10);
-                l.push_str(if imp { "MPH" } else { "KMH" });
+                l.push_str(if imp { "mph" } else { "km/h" });
             }
         }
         if let Some(hr) = r.last_lap_hr() {
             l.push_str(" ");
             l.push_u32(u32::from(hr));
-            l.push_str("BPM");
+            l.push_str("bpm");
         }
         self.say_as(l.as_str(), Banner::Summary);
     }
@@ -184,12 +184,12 @@ impl App {
         self.save = if !recorded {
             // a stopped ride whose mid-ride save was Kept is on the card, in the rides folder: not "not recorded"
             if core::mem::take(&mut self.kept_mid) {
-                Save::Failed("NOT SAVED: CARD")
+                Save::Failed("Not saved: card")
             } else {
-                Save::Failed("NOT RECORDED")
+                Save::Failed("Not recorded")
             }
         } else if !self.card_writable {
-            Save::Failed("NOT SAVED: CARD")
+            Save::Failed("Not saved: card")
         } else if core::mem::take(&mut self.part_saved) {
             Save::Part
         } else {
@@ -216,7 +216,7 @@ impl App {
         self.plan.player = None;
         self.plan.played = None; // a discarded ride is not a day's workout done
         (self.depth, self.screen) = (0, Screen::Main);
-        self.say(if took { "DISCARDING" } else { "ALREADY SAVED" });
+        self.say(if took { "Discarding" } else { "Already saved" });
     }
 
     /// GIVE UP SAVE (SYSTEM, only while a save is stuck: storage/recorder/mod.rs, "GIVE UP SAVE"): two banners of explanation,
@@ -226,16 +226,16 @@ impl App {
     /// through and starts recording here (the rider's way to record the ride under way on a failing card).
     pub(crate) fn give_up_save(&mut self, b: &mut impl Board, menu: Menu, sel: usize) {
         const ASK: [&str; 4] = [
-            "THE RIDE STAYS ON\nTHE CARD, UNNAMED.",
+            "The ride stays on\nthe card, unnamed.",
             "COPY THE CARD FIRST\n(USB, READ ONLY).",
-            "GIVE UP SAVE?\nSTART: YES BACK: NO",
-            "SURE: GIVE UP SAVE?\nSTART: YES BACK: NO",
+            "Give up save?\nStart: yes Back: no",
+            "Sure: give up save?\nStart: yes Back: no",
         ];
         if self.emmc.lent() {
-            return self.say("USB DRIVE ON");
+            return self.say("USB drive on");
         }
         if self.ride.state() != ride::State::Idle && !self.rec.clean.held() {
-            return self.say("END THE RIDE FIRST");
+            return self.say("End the ride first");
         }
         let step =
             if self.menu.confirm.take() == Some((menu, sel)) { usize::from(self.menu.give_up_step) + 1 } else { 0 };
@@ -258,11 +258,11 @@ impl App {
         match clean.or(full) {
             Some(GaveUp::Named(Outcome::Saved(_))) => {
                 self.settings_store.done(true);
-                self.notice("RIDE SAVED");
+                self.notice("Ride saved");
             }
             Some(GaveUp::Named(Outcome::Discarded(_))) => {
                 self.settings_store.done(false);
-                self.notice("RIDE DISCARDED");
+                self.notice("Ride discarded");
             }
             Some(GaveUp::Named(_)) => {
                 self.settings_store.done(false);
@@ -274,7 +274,7 @@ impl App {
             }
             Some(GaveUp::Lost) => {
                 self.settings_store.done(false);
-                self.alarm_notice("GIVEN UP: COPY THE CARD");
+                self.alarm_notice("Given up: copy the card");
             }
             None => {}
         }
@@ -287,7 +287,7 @@ impl App {
         l.push_str("  ");
         let imp = self.settings.imperial;
         push_trip(&mut l, self.ride.dist_m(), imp);
-        l.push_str(if imp { " MI" } else { " KM" });
+        l.push_str(if imp { " mi" } else { " km" });
         l
     }
 
@@ -330,7 +330,7 @@ impl App {
             Input::Select => sel,
             Input::Back | Input::Touch(Gesture::Swipe(Dir::Right)) if !discard => {
                 self.leave_menus();
-                self.say_as("PAUSED", Banner::Key); // a manual pause never resumes by itself: say it stays
+                self.say_as("Paused", Banner::Key); // a manual pause never resumes by itself: say it stays
                 return self.show(b);
             }
             Input::Back | Input::Touch(Gesture::Swipe(Dir::Right)) => 2, // KEEP
@@ -366,7 +366,7 @@ impl App {
             // both FATs at each try only to fail: about 2 s of a stopped loop every 5 s, the second review found),
             // said once a ride
             if ev == ride::Event::Start {
-                self.alarm_notice("NOT RECORDING");
+                self.alarm_notice("Not recording");
             }
             return;
         }
@@ -380,11 +380,11 @@ impl App {
                 // a ride the boot has not reopened yet (the card failed then) is resumed in this one's place
                 self.rec.clean.start(t, recorder::ride_name(local), self.rec.resume_pending);
                 if !self.rec.clean.starting() {
-                    self.alarm_notice("NOT RECORDING");
+                    self.alarm_notice("Not recording");
                 } else {
                     if self.rec.clean.held() {
                         // behind the last ride's save, which the card keeps failing: tried again, this one after it
-                        self.alarm_notice("NOT RECORDING: CARD");
+                        self.alarm_notice("Not recording: card");
                     }
                     // (a ride started while the last one is being saved waits for that save: storage/recorder/mod.rs `start`)
                     // no full copy of a ride the clean one does not record
@@ -595,9 +595,9 @@ impl App {
                 self.rec.model = Some(self.model_now()); // what the ride has now: the scan may not have read yet
                 let now = self.now_s();
                 self.alt.ride_start(now);
-                self.notice("RIDE RESUMED");
+                self.notice("Ride resumed");
                 if self.screen == Screen::Summary {
-                    self.save = Save::Failed("NOT RECORDED"); // the summary's ride is not the one reopened
+                    self.save = Save::Failed("Not recorded"); // the summary's ride is not the one reopened
                 }
             }
             recorder::Outcome::Saved(_) => {
@@ -606,7 +606,7 @@ impl App {
                 if !recovering && self.ride.state() != ride::State::Idle {
                     // during the ride: the card filled and what reached it is saved already
                     self.part_saved |= core::mem::take(&mut self.save_part);
-                } else if !recovering && (self.save == Save::Saving || self.save == Save::Failed("NOT SAVED: CARD")) {
+                } else if !recovering && (self.save == Save::Saving || self.save == Save::Failed("Not saved: card")) {
                     self.save = if core::mem::take(&mut self.save_part) {
                         Save::Part
                     } else if self.full_kept {
@@ -615,7 +615,7 @@ impl App {
                         Save::Saved
                     };
                 }
-                self.notice("RIDE SAVED");
+                self.notice("Ride saved");
                 self.settings_store.done(true);
                 if !recovering {
                     // this run's ride, read back whole and named in \Activities: its segment efforts may be written
@@ -631,11 +631,11 @@ impl App {
             }
             recorder::Outcome::Discarded(_) => {
                 self.settings_store.done(false);
-                self.notice("RIDE DISCARDED"); // the history as it was: no scan
+                self.notice("Ride discarded"); // the history as it was: no scan
             }
             recorder::Outcome::Kept(_) => {
                 self.settings_store.done(false);
-                (self.save, self.save_part) = (Save::Failed("NOT SAVED: CARD"), false);
+                (self.save, self.save_part) = (Save::Failed("Not saved: card"), false);
                 self.kept_mid = self.ride.state() != ride::State::Idle;
                 // not in \Activities: left in \Rustfw\Rides as it was, or named there again (damaged, or the card
                 // kept failing)
@@ -644,21 +644,21 @@ impl App {
             recorder::Outcome::Stopped(e) => {
                 // the ride's recording stops here (said once): what reached the card is saved next
                 if self.rec.clean.phase() == recorder::Phase::Done {
-                    self.save = Save::Failed("NOT RECORDED");
+                    self.save = Save::Failed("Not recorded");
                 } else {
                     self.save_part = true;
                 }
-                self.alarm_notice(if e == fat::Error::Refused { "CARD FULL" } else { "CARD ERROR" });
+                self.alarm_notice(if e == fat::Error::Refused { "Card full" } else { "Card error" });
             }
             recorder::Outcome::Failed(_) => {
                 // the first failure in a row, then every 5 minutes of them (a try every RETRY passes, 5 s)
                 if self.rec.clean.fails() % 60 == 1 && was_held == self.rec.clean.held() {
-                    self.alarm_notice(if self.rec.clean.held() { "NOT RECORDING: CARD" } else { "NOT SAVING" });
+                    self.alarm_notice(if self.rec.clean.held() { "Not recording: card" } else { "Not saving" });
                 }
             }
         }
         if !was_held && self.rec.clean.held() {
-            self.alarm_notice("NOT RECORDING: CARD"); // the ride started behind the last one's save, now stuck
+            self.alarm_notice("Not recording: card"); // the ride started behind the last one's save, now stuck
         }
         self.step_full(b, local);
         self.save_settle();
@@ -701,7 +701,7 @@ impl App {
                 if matches!(self.save, Save::Saved | Save::Copying) {
                     self.save = Save::NoFullCopy;
                 }
-                self.notice("NO FULL COPY");
+                self.notice("No full copy");
             }
             _ => {}
         }
@@ -719,7 +719,7 @@ impl App {
             self.rec.auto_said = (said, n + 1);
         } else {
             self.rec.auto_said = (!said, 0);
-            let text = if said { "RESUMED" } else { "AUTO PAUSED" };
+            let text = if said { "Resumed" } else { "Auto paused" };
             self.say_as(text, Banner::Auto);
             // the tone only with its text: a banner waiting behind a summary or an alarm is silent
             if self.notes.text.as_str() == text && self.notes.kind == Banner::Auto {
@@ -768,7 +768,7 @@ impl App {
         if was == ride::State::Paused && self.ride.state() == ride::State::Running {
             // a resumed ride gone on by itself once ridden: said as a Start resume is
             self.tones.play(&BEEP_START);
-            self.say_as("RESUMED", Banner::Key);
+            self.say_as("Resumed", Banner::Key);
         }
         self.auto_pause_notice();
         // only the seconds the timer ran, keyed by the wall clock: a stop longer than FILL_S ends the efforts

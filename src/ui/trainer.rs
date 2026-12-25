@@ -57,18 +57,18 @@ type BottomButton = (Button, u32, u32, &'static str, u16, u16);
 
 /// The bottom row's buttons: (button, x, w, label, background, text colour).
 fn bottom_buttons(b: Bottom) -> [Option<BottomButton>; 2] {
-    let mode = (Button::Mode, 8, 224, "MODE", ACCENT, super::ON_ACCENT);
+    let mode = (Button::Mode, 8, 224, "Mode", ACCENT, super::ON_ACCENT);
     match b {
         Bottom::Mode => [Some(mode), None],
         Bottom::Both => [
-            Some((Button::Mode, 8, 104, "MODE", ACCENT, super::ON_ACCENT)),
-            Some((Button::Calibrate, 116, 116, "CALIBRATE", YELLOW, super::ON_ACCENT)),
+            Some((Button::Mode, 8, 104, "Mode", ACCENT, super::ON_ACCENT)),
+            Some((Button::Calibrate, 116, 116, "Calibrate", YELLOW, super::ON_ACCENT)),
         ],
         Bottom::ModeRamp => [
-            Some((Button::Mode, 8, 104, "MODE", ACCENT, super::ON_ACCENT)),
-            Some((Button::Ramp, 116, 116, "RAMP TEST", GREEN, super::ON_ACCENT)),
+            Some((Button::Mode, 8, 104, "Mode", ACCENT, super::ON_ACCENT)),
+            Some((Button::Ramp, 116, 116, "Ramp test", GREEN, super::ON_ACCENT)),
         ],
-        Bottom::Cancel => [Some((Button::Calibrate, 8, 224, "CANCEL", RED, super::ON_ALARM)), None],
+        Bottom::Cancel => [Some((Button::Calibrate, 8, 224, "Cancel", RED, super::ON_ALARM)), None],
     }
 }
 
@@ -81,7 +81,7 @@ fn reading_boxes() -> [(u32, u32, u32, &'static str); 2] {
         let (bw, right) = (LABEL.width(widest), unit_x - LABEL.width(" "));
         (right - bw, bw, unit_x, unit)
     };
-    [one(8 + half - 4, "8888", "W"), one(8 + 2 * half - 4, "888", "RPM")]
+    [one(8 + half - 4, "8888", "W"), one(8 + 2 * half - 4, "888", "rpm")]
 }
 
 /// The button under a touch at (`x`, `y`), if any.
@@ -121,7 +121,7 @@ pub struct Shown([u32; 9]);
 
 /// The whole screen: the title, the buttons, then every box.
 pub fn draw(c: &mut impl Canvas, now: &Now) -> Shown {
-    super::draw_title(c, "TRAINER");
+    super::draw_title(c, "Trainer");
     for &(b, x, y, w, h) in &BUTTONS {
         c.fill(x, y, w, h, DARK);
         let st = Style { fg: WHITE, bg: DARK, ..VALUE };
@@ -162,7 +162,7 @@ pub fn update(c: &mut impl Canvas, now: &Now, shown: &mut Shown) {
         crate::fnv_str(4, power.as_str()),
         crate::fnv_str(5, cadence.as_str()),
         crate::fnv_str(u32::from(now.status_color) + 6, now.status),
-        crate::fnv_str(7, ["MODE", "BOTH", "RAMP", "CANCEL"].get(now.bottom as usize).copied().unwrap_or("")),
+        crate::fnv_str(7, ["Mode", "Both", "Ramp", "Cancel"].get(now.bottom as usize).copied().unwrap_or("")),
         crate::fnv_str(8, now.timer),
         crate::fnv_str(crate::fnv_str(9, now.source), now.pm), // the source line's box erases this one: repainted after it
     ];

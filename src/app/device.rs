@@ -171,7 +171,7 @@ impl App {
             let n = self.saver.adc_misses.saturating_add(1);
             self.saver.adc_misses = n;
             if n == 3 {
-                self.alarm_notice("BATTERY UNKNOWN");
+                self.alarm_notice("Battery unknown");
             }
             if n <= 3 || n >= 9 {
                 let _ = b.adc_init();
@@ -191,7 +191,7 @@ impl App {
         self.strip.charging = charging;
         let low = self.strip.battery.is_some_and(|p| p <= LOW_BATTERY_PERCENT) && !charging;
         if low && !self.saver.told_low {
-            self.alarm_notice("BATTERY LOW");
+            self.alarm_notice("Battery low");
         }
         self.saver.told_low = low;
         // AUTO: on at the threshold (once: it stays on), off when the charger comes
@@ -204,9 +204,9 @@ impl App {
         let said = self.settings.saver == SaverMode::Auto && self.saver.saver_auto;
         if said != self.saver.saver_said {
             if said {
-                self.notice("BATTERY SAVER ON");
+                self.notice("Battery saver on");
             } else if !self.saver.saver_auto {
-                self.notice("BATTERY SAVER OFF");
+                self.notice("Battery saver off");
             }
             self.saver.saver_said = said;
         }
@@ -227,7 +227,7 @@ impl App {
     /// said in a notice.
     pub fn usb_dropped(&mut self, b: &mut impl Board) {
         if core::mem::take(&mut self.saver.usb_snapped) {
-            self.notice("USB RECONNECT");
+            self.notice("USB reconnect");
             return; // this drop's snapshot holds registers 0 and 31 now; the next drop counts again
         }
         let n = b.backup_read(USB_DROPS_BKP);
@@ -242,7 +242,7 @@ impl App {
         if !self.stop_latched(b) {
             b.backup_write(USB_LAST_BKP, w);
         }
-        self.notice("USB RECONNECT");
+        self.notice("USB reconnect");
     }
 
     /// The first failure of a USB link (src/board/usb.rs): its registers into [`SNAP_BKP`], for `dev.py usbdrop`
@@ -556,7 +556,7 @@ impl App {
         match self.auto_off.second(min, quiet) {
             OffStep::Wait => false,
             OffStep::Warn => {
-                self.alarm("SWITCHING OFF");
+                self.alarm("Switching off");
                 self.light.wake = true; // seen and cancelled even with the light timed out; idle_ms keeps counting
                 self.tones.play(&BEEP_ALERT);
                 false

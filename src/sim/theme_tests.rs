@@ -148,11 +148,11 @@ fn theme_from_the_card_is_picked_and_kept() {
         app.press(&mut sim, Press::Short(Key::Start));
         run(&mut sim, &mut app, 100);
         super::tests::assert_consistent(&sim, &app);
-        let name = if app.settings.auto_theme { "AUTO" } else { app.settings.theme_name() };
+        let name = if app.settings.auto_theme { "Auto" } else { app.settings.theme_name() };
         seen.push((name.to_string(), app.theme));
     }
     let names: Vec<&str> = seen.iter().map(|(n, _)| n.as_str()).collect();
-    assert_eq!(names, ["OUTDOOR", "LIGHT", "SUNNY", "REDZONE", "AUTO"], "NOTES.TXT is no theme");
+    assert_eq!(names, ["OUTDOOR", "LIGHT", "SUNNY", "REDZONE", "Auto"], "NOTES.TXT is no theme");
     assert_eq!(seen[4].1, Theme::OUTDOOR, "AUTO by day: the day theme");
     assert_eq!(seen[0].1, Theme::OUTDOOR);
     assert_eq!(seen[1].1, Theme::LIGHT);
@@ -191,13 +191,13 @@ fn an_older_settings_file_reads_with_dark() {
     sec[6..8].copy_from_slice(&31u16.to_le_bytes());
     let crc = crate::inflate::crc32(sec[..508].iter().copied());
     sec[508..].copy_from_slice(&crc.to_le_bytes());
-    assert_eq!(SettingsCopy::from_sector(&sec).map(|c| c.settings.theme_name().to_string()).as_deref(), Some("DARK"));
+    assert_eq!(SettingsCopy::from_sector(&sec).map(|c| c.settings.theme_name().to_string()).as_deref(), Some("Dark"));
     // a damaged name is DARK too
     let mut sec = c.to_sector();
     sec[28 + 31] = b'/';
     let crc = crate::inflate::crc32(sec[..508].iter().copied());
     sec[508..].copy_from_slice(&crc.to_le_bytes());
-    assert_eq!(SettingsCopy::from_sector(&sec).map(|c| c.settings.theme_name().to_string()).as_deref(), Some("DARK"));
+    assert_eq!(SettingsCopy::from_sector(&sec).map(|c| c.settings.theme_name().to_string()).as_deref(), Some("Dark"));
 }
 
 /// The screens the scenes above do not reach: a workout's gauge, the trainer, a graph, the call overlay and the end
@@ -245,11 +245,11 @@ fn scramble_reaches_the_gauge_trainer_graph_call_and_end_screens() {
     fresh(&mut sim);
     let now = ui::trainer::Now {
         mode: "ERG",
-        source: "WORKOUT",
+        source: "Workout",
         target: "250 W",
         power: Some(240),
         cadence: Some(90),
-        status: "CALIBRATE",
+        status: "Calibrate",
         status_color: ui::YELLOW,
         bottom: ui::trainer::Bottom::Cancel,
         timer: "12:34",
@@ -279,7 +279,7 @@ fn scramble_reaches_the_gauge_trainer_graph_call_and_end_screens() {
 /// DARK alike (DARK over a file that says OUTDOOR): written, and read back after a restart.
 #[test]
 fn a_theme_picked_before_the_file_is_read_is_kept() {
-    for first in ["OUTDOOR", "DARK"] {
+    for first in ["OUTDOOR", "Dark"] {
         // a card with settings.bin written by a run that kept `first`
         let (mut sim, mut app) = unit(None);
         app.settings.set_theme_name(first);
@@ -420,7 +420,7 @@ fn light_assumes_no_black() {
     let bx = (0, 24, 240, 118);
     let fresh = |sim: &mut Sim| Panel(sim, (0, ui::H), look).fill(0, 0, ui::W, ui::H, ui::BLACK);
     fresh(&mut sim);
-    ui::draw_banner(&mut Panel(&mut sim, (0, ui::H), look), "BATTERY LOW", true);
+    ui::draw_banner(&mut Panel(&mut sim, (0, ui::H), look), "Battery low", true);
     no_black(&sim, "alarm banner");
     ui::draw_banner(&mut Panel(&mut sim, (0, ui::H), look), "CLIMB 2 KM", false);
     no_black(&sim, "info banner");
@@ -546,7 +546,7 @@ fn a_manual_theme_pick_leaves_auto() {
     app.apply_theme(&mut sim, false);
     app.next_theme(&mut sim, Setting::Theme); // AUTO's next: DARK
     assert!(!app.settings.auto_theme);
-    assert_eq!(app.settings.theme_name(), "DARK");
+    assert_eq!(app.settings.theme_name(), "Dark");
     assert_eq!(app.theme, Theme::DARK);
 }
 
@@ -657,7 +657,7 @@ fn dark_draws_as_before_the_metrics() {
     app.press(&mut sim, Press::Short(Key::Page));
     run(&mut sim, &mut app, 1100);
     let ride = hash(&sim.screen);
-    assert_eq!((menu, ride), (0xaa0a_0127_b098_2f21, 0x7b9d_ceba_996e_219c));
+    assert_eq!((menu, ride), (18000168979518377753, 7491165122508723722));
 }
 
 /// `THEME_FILE=<file> cargo test-host -- --ignored theme_preview`: the file, parsed as the card would parse it, drawn on
@@ -704,7 +704,7 @@ fn features_lists_every_theme_key() {
 #[test]
 fn dark_classic_overview_is_as_before() {
     let (sim, _app) = unit(None);
-    assert_eq!(hash(&sim.screen), 0x9884_8ce8_6529_17ee);
+    assert_eq!(hash(&sim.screen), 10743871123174178748);
 }
 
 /// The table's Workout field must not read the card at start: the calendar waits for CALENDAR_MS.

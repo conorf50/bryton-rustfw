@@ -88,7 +88,7 @@ impl App {
         self.alt.second(self.alt_for_cal(), now);
         if manual && self.alt.progress().is_none() {
             let set = self.alt.cal().is_some_and(|c| c.by == altitude::By::Gps && c.when_s == now);
-            self.notice(if set { "ALTITUDE SET FROM GPS" } else { "NO ALTITUDE SET" });
+            self.notice(if set { "Altitude set from GPS" } else { "No altitude set" });
         }
     }
 
@@ -101,7 +101,7 @@ impl App {
     /// Select on the ALTITUDE row opens the edit at the altitude the barometer reads.
     pub(crate) fn alt_edit_start(&mut self) -> bool {
         let Some(m) = self.alt_menu() else {
-            self.say("NO BAROMETER");
+            self.say("No barometer");
             return false;
         };
         (self.settings.alt_m, self.alt_store.edited_from) = (m, m);
@@ -117,16 +117,16 @@ impl App {
         let m = (i32::from(self.settings.alt_m) - ALT_MENU_OFFSET) * 1000;
         let now = self.now_s();
         let set = self.alt.calibrate(m, now);
-        self.say(if set { "ALTITUDE SET" } else { "NOT SET" });
+        self.say(if set { "Altitude set" } else { "Not set" });
     }
 
     /// Select on FROM GPS.
     pub(crate) fn alt_from_gps(&mut self) {
         if !self.alt.reads() {
-            return self.say("NO BAROMETER");
+            return self.say("No barometer");
         }
         self.alt.from_gps();
-        self.say("AVERAGING THE GPS\nALTITUDE: 30 S");
+        self.say("Averaging the GPS\naltitude: 30 s");
     }
 
     /// The ALTITUDE row's value when it is not being edited.
@@ -138,9 +138,9 @@ impl App {
                     value.push_str("-");
                 }
                 value.push_u32(m.unsigned_abs());
-                value.push_str(" M");
+                value.push_str(" m");
             }
-            None => value.push_str(if self.chips.baro { "--" } else { "NONE" }),
+            None => value.push_str(if self.chips.baro { "--" } else { "None" }),
         }
     }
 
@@ -152,8 +152,8 @@ impl App {
                 value.push_str("/");
                 value.push_u32(altitude::WINDOW_S);
             }
-            (None, false, _) => value.push_str(if self.chips.baro { "--" } else { "NONE" }),
-            (None, true, None) => value.push_str("NO FIX"),
+            (None, false, _) => value.push_str(if self.chips.baro { "--" } else { "None" }),
+            (None, true, None) => value.push_str("No fix"),
             (None, true, Some(_)) => {}
         }
     }
@@ -190,7 +190,7 @@ impl App {
         }
         let Some(cal) = self.alt.take_dirty() else { return };
         if !self.write_sector_file(b, ALT_FILE, &cal.to_sector()) {
-            self.notice("ALTITUDE NOT SAVED");
+            self.notice("Altitude not saved");
         }
     }
 

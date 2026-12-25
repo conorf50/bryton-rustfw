@@ -85,7 +85,7 @@ fn a_saved_place_is_listed_after_a_restart() {
     app.press(&mut sim, Press::Short(Key::Start));
     assert!(app.places.list.is_empty());
     assert!(matches!(app.screen(), Screen::Menu(Menu::Places, _)));
-    assert_eq!(app.row(Menu::Places, 1), Some(menu::Row::Empty("NONE SAVED")));
+    assert_eq!(app.row(Menu::Places, 1), Some(menu::Row::Empty("None saved")));
     settle(&mut sim, &mut app);
     assert_eq!(file(&sim).map(|f| f.1.len()), Some(0), "the deletion written");
 }

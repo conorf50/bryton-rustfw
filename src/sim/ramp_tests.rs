@@ -41,7 +41,7 @@ fn needs_a_trainer() {
     sim.own_settings();
     let mut app = App::start(&mut sim, None);
     start(&mut sim, &mut app);
-    assert_eq!(app.notes.text.as_str(), "NEEDS TRAINER\nPAIR ONE: SENSORS");
+    assert_eq!(app.notes.text.as_str(), "Needs trainer\nPair one: Sensors");
     assert_eq!((app.ride.state(), app.plan.player, app.ramp.run.is_none()), (ride::State::Idle, None, true));
 }
 
@@ -125,7 +125,7 @@ fn lap_ends_the_ramp_and_apply_sets_the_ftp() {
     assert_eq!(app.screen(), Screen::Ride(crate::WORKOUT));
     // the ride is open: its TSS and zone times keep one FTP, so the result is held to the setting's 5 W step
     assert_eq!((app.settings.ftp, app.ramp.held), (ftp, Some((o.ftp + 2) / 5 * 5)));
-    assert_eq!(app.notes.text.as_str(), "FTP SET AFTER THE RIDE");
+    assert_eq!(app.notes.text.as_str(), "FTP set after the ride");
 }
 
 /// Cadence under 60 rpm for 5 s, and a stop before a whole minute gives no result.

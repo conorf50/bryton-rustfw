@@ -157,7 +157,7 @@ fn the_months() {
             .map(|(l, v, _)| (std::string::String::from(l.as_str()), std::string::String::from(v.as_str())))
     };
     let (label, value) = row(&app, 0).unwrap();
-    assert_eq!(label, "OCT 26");
+    assert_eq!(label, "Oct 26");
     assert!(value.ends_with(" KM"), "{value}");
     sim.save("load_months");
     let mut seen = std::collections::BTreeSet::new();

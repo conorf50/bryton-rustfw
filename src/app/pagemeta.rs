@@ -79,7 +79,7 @@ impl App {
         }
         let others = (0..self.page_count).any(|k| k != n && self.sw.meta.on(k));
         if self.sw.meta.on(n) && !others {
-            return self.say("ONE PAGE AT LEAST");
+            return self.say("One page at least");
         }
         if n < PAGES {
             self.sw.meta.off ^= 1 << n;

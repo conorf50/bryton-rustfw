@@ -129,7 +129,7 @@ fn long_reads_spread_over_passes() {
     assert_eq!(app.screen(), Screen::Ride(crate::COURSE), "followed: the course page");
     let len = app.courses.as_deref().unwrap().course.len_m();
     std::println!("big course: {listed} listed, {len} m followed");
-    let km: f64 = listed.trim_end_matches(" KM").parse().unwrap();
+    let km: f64 = listed.trim_end_matches(" km").parse().unwrap();
     assert!(len > 300_000 && (km * 1000.0 - f64::from(len)).abs() < 100.0, "{listed}: {len} m");
     // HISTORY: the scan, then the big ride's card
     let (mut sim, mut app) = fresh();
@@ -146,7 +146,7 @@ fn long_reads_spread_over_passes() {
     }
     pass(&mut sim, &mut app, w, "ride card", |sim, app| app.press(sim, Press::Short(Key::Start)));
     passes(&mut sim, &mut app, w, "ride card", 5000);
-    assert_eq!((app.screen(), app.past.card.title.as_str()), (Screen::Past, "21 OCT 08:00"));
+    assert_eq!((app.screen(), app.past.card.title.as_str()), (Screen::Past, "21 Oct 08:00"));
     assert!(app.past.bytes > 1 << 20, "{}", app.past.bytes);
     // WORKOUTS
     let (mut sim, mut app) = fresh();

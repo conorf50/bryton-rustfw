@@ -74,7 +74,7 @@ fn screenshot_saves_the_panel() {
     let f = crate::storage::trash::tests::file(&sim.emmc.image, &std::format!("Screenshot/{name}")).unwrap();
     let px = screenshot::tests::decode(&f).expect("a BMP of ours");
     assert!(px == sim.screen, "the file equals the panel");
-    assert!(newest_notice(&app).ends_with("SCREENSHOT SAVED"), "{}", newest_notice(&app));
+    assert!(newest_notice(&app).ends_with("Screenshot saved"), "{}", newest_notice(&app));
     assert_eq!(fsck(&sim.emmc.image), Ok(0));
     assert_eq!(rides(&sim.emmc.image), rides_before);
 }
@@ -95,7 +95,7 @@ fn screenshot_on_a_full_card_or_during_a_ride_writes_nothing() {
         app.shot_due = true;
         app.step(&mut sim);
         let case = std::format!("tell {tell}, suspect {suspect}");
-        assert!(newest_notice(&app).ends_with("CARD FULL: NO SCREENSHOT"), "{case}: {}", newest_notice(&app));
+        assert!(newest_notice(&app).ends_with("Card full: no screenshot"), "{case}: {}", newest_notice(&app));
         let shots = files(&sim.emmc.image, "Screenshot");
         assert_eq!(shots, Some(Vec::new()), "{case}: the folder, no file");
         assert_eq!(fsck(&sim.emmc.image), Ok(0), "{case}: no cluster lost");
@@ -123,7 +123,7 @@ fn screenshot_without_its_folder_writes_nothing() {
     let before = sim.emmc.image[root.clone()].to_vec();
     app.shot_due = true;
     app.step(&mut sim);
-    assert!(newest_notice(&app).ends_with("NO SCREENSHOT FOLDER"), "{}", newest_notice(&app));
+    assert!(newest_notice(&app).ends_with("No screenshot folder"), "{}", newest_notice(&app));
     assert_eq!(files(&sim.emmc.image, "Screenshot"), None, "no folder made");
     assert_eq!(sim.emmc.image[root], before[..], "the root directory cluster unchanged");
     assert_eq!(fsck(&sim.emmc.image), Ok(0));
@@ -152,7 +152,7 @@ fn screenshot_with_a_file_named_screenshot_writes_nothing() {
     let before = sim.emmc.image[root.clone()].to_vec();
     app.shot_due = true;
     app.step(&mut sim);
-    assert!(newest_notice(&app).ends_with("NO SCREENSHOT FOLDER"), "{}", newest_notice(&app));
+    assert!(newest_notice(&app).ends_with("No screenshot folder"), "{}", newest_notice(&app));
     let file = crate::storage::trash::tests::file(&sim.emmc.image, "Screenshot");
     assert_eq!(file, Some(Vec::new()), "the plain file untouched");
     assert_eq!(sim.emmc.image[root], before[..], "the root cluster unchanged");
@@ -282,7 +282,7 @@ fn fault_log_waits_for_the_resumed_ride() {
     let word = marker(0, Kind::Stack, 0);
     let (mut sim, mut app) = faulted(core::mem::take(&mut sim.emmc.image), sim.backup, word);
     run(&mut sim, &mut app, 5000);
-    assert!(app.notes.list.iter().any(|n| n.as_str().ends_with("RIDE RESUMED")));
+    assert!(app.notes.list.iter().any(|n| n.as_str().ends_with("Ride resumed")));
     assert_eq!(log(&sim.emmc.image), None, "not while the ride is open");
     save_ride(&mut sim, &mut app);
     run(&mut sim, &mut app, 5000);
@@ -465,7 +465,7 @@ fn second_screenshot_in_the_same_second() {
     run(&mut sim, &mut app, 3000);
     app.shot_due = true;
     app.step(&mut sim);
-    assert!(newest_notice(&app).ends_with("SCREENSHOT SAVED"), "{}", newest_notice(&app));
+    assert!(newest_notice(&app).ends_with("Screenshot saved"), "{}", newest_notice(&app));
     let first = files(&sim.emmc.image, "Screenshot").unwrap();
     let local = app.rec_time().0;
     assert_eq!(
@@ -476,7 +476,7 @@ fn second_screenshot_in_the_same_second() {
     let name = screenshot::name(app.rec_time().0);
     app.step(&mut sim);
     assert!(first.iter().any(|(n, _)| n.as_str() == name.as_str()), "the same second: {name:?} in {first:?}");
-    assert!(newest_notice(&app).ends_with("SCREENSHOT: TRY AGAIN"), "{}", newest_notice(&app));
+    assert!(newest_notice(&app).ends_with("Screenshot: try again"), "{}", newest_notice(&app));
     assert_eq!(files(&sim.emmc.image, "Screenshot").unwrap(), first, "nothing written");
     assert_eq!(fsck(&sim.emmc.image), Ok(0));
 }
@@ -501,7 +501,7 @@ fn screenshot_link_failure_keeps_the_chain() {
     sim.emmc.bad = std::vec![lba..lba + 1];
     app.shot_due = true;
     app.step(&mut sim);
-    assert!(newest_notice(&app).ends_with("SCREENSHOT NOT SAVED"), "{}", newest_notice(&app));
+    assert!(newest_notice(&app).ends_with("Screenshot not saved"), "{}", newest_notice(&app));
     sim.emmc.bad.clear();
     let img = &sim.emmc.image;
     assert_eq!(files(img, "Screenshot").unwrap().len(), 6, "the shot not seen");
@@ -523,7 +523,7 @@ fn screenshot_link_failure_keeps_the_chain() {
     run(&mut sim, &mut app, 1000); // the next second
     app.shot_due = true;
     app.step(&mut sim);
-    assert!(newest_notice(&app).ends_with("SCREENSHOT SAVED"), "{}", newest_notice(&app));
+    assert!(newest_notice(&app).ends_with("Screenshot saved"), "{}", newest_notice(&app));
     assert_eq!(files(&sim.emmc.image, "Screenshot").unwrap().len(), 7);
     fsck(&sim.emmc.image).expect("no cluster in two chains");
 }

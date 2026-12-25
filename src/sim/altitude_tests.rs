@@ -130,17 +130,17 @@ fn typed_and_from_gps() {
         let (l, v, _) = app.menu_row(Menu::Bike, i).unwrap();
         std::format!("{} {}", l.as_str(), v.as_str())
     };
-    assert_eq!(row(&app, 2), "ALTITUDE 0 M", "the standard day's sea-level pressure until calibrated");
+    assert_eq!(row(&app, 2), "Altitude 0 m", "the standard day's sea-level pressure until calibrated");
     app.press(&mut sim, Press::Short(Key::Page)); // WHEEL, BIKE, then ALTITUDE
     app.press(&mut sim, Press::Short(Key::Page));
     app.press(&mut sim, Press::Short(Key::Start)); // edit
     for _ in 0..120 {
         app.press(&mut sim, Press::Short(Key::Lap)); // up, 1 m a press (a held key repeats on the unit)
     }
-    assert_eq!(row(&app, 2), "ALTITUDE < 120 >");
+    assert_eq!(row(&app, 2), "Altitude < 120 >");
     app.press(&mut sim, Press::Short(Key::Start));
     run(&mut sim, &mut app, 1000);
-    assert_eq!(row(&app, 2), "ALTITUDE 120 M");
+    assert_eq!(row(&app, 2), "Altitude 120 m");
     assert_eq!(app.alt.cal().map(|c| c.by), Some(By::Typed));
     assert_ne!(app.alt_now().1, 0, "the barometer, though the receiver says 300 m");
     assert!(app.alt_now().0.unwrap().abs_diff(120_000) < 1500);
@@ -150,11 +150,11 @@ fn typed_and_from_gps() {
     app.press(&mut sim, Press::Short(Key::Start));
     run(&mut sim, &mut app, 10_000);
     let v = row(&app, 3);
-    assert!(v.starts_with("FROM GPS ") && v.contains('/'), "{v}");
+    assert!(v.starts_with("From GPS ") && v.contains('/'), "{v}");
     run(&mut sim, &mut app, 30_000);
     assert_eq!(app.alt.cal().map(|c| c.by), Some(By::Gps));
     assert!(app.alt.alt_mm().unwrap().abs_diff(300_000) < 1000);
-    assert_eq!(row(&app, 3), "FROM GPS ");
+    assert_eq!(row(&app, 3), "From GPS ");
 }
 
 /// The barometer silent, from the start or in the middle of a ride: the receiver's altitude, and the ascent goes on.
@@ -167,7 +167,7 @@ fn the_receiver_when_the_barometer_is_silent() {
     run(&mut sim, &mut app, 20_000);
     assert_eq!(app.alt_now().1, 0);
     assert!(app.alt_now().0.is_some());
-    assert_eq!(app.menu_row(Menu::Bike, 2).unwrap().1.as_str(), "NONE");
+    assert_eq!(app.menu_row(Menu::Bike, 2).unwrap().1.as_str(), "None");
 
     let mut sim = unit(0);
     sim.gnss.alt = Some(truth);
@@ -294,7 +294,7 @@ fn a_resumed_ride_has_no_step() {
     sim2.bus.baro_alt = Some(truth);
     let mut app = App::start(&mut sim2, None);
     run(&mut sim2, &mut app, u64::from(ALT_LOAD_MS) + 6000);
-    assert!(app.notes.list[0].as_str().ends_with("RIDE RESUMED"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Ride resumed"), "{}", app.notes.list[0].as_str());
     app.start_pause();
     let a = app.alt_now().0.unwrap();
     let climbed = 90_000 / 2 + 2000; // mm

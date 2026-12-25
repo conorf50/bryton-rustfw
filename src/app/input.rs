@@ -382,7 +382,7 @@ impl App {
         // the ready card: the ride runs since the press, so Start on it only skips the card (it must not pause)
         if card && i == Input::Select {
             self.tones.play(&BEEP_START); // so a rider who meant to pause knows it did not
-            return self.say_as("RECORDING", Banner::Key);
+            return self.say_as("Recording", Banner::Key);
         }
         // Back that clears a banner only clears it (it is "NO" to a confirmation); a call's Back declines
         if cleared && i == Input::Back && !self.phone.ringing {
@@ -427,7 +427,7 @@ impl App {
                 let accept = call == Some(true);
                 self.answer(b, accept);
                 self.end_ring(b);
-                self.say(if accept { "ANSWERED" } else { "DECLINED" });
+                self.say(if accept { "Answered" } else { "Declined" });
                 return;
             }
             _ => {}
@@ -563,7 +563,7 @@ impl App {
             }
             // a hold says how to reach the menu instead of nothing (the rider tried the hold: stock's way)
             (Screen::Main | Screen::Ride(_), Input::Touch(Gesture::Hold(..))) if recording => {
-                return self.say("MENU: HOLD PAGE\nOR TAP THE CLOCK");
+                return self.say("Menu: hold Page\nor tap the clock");
             }
             (Screen::Main | Screen::Ride(_), Input::Touch(Gesture::Tap(..))) if recording => return,
             // a tap on a graph shows the next plot, until the unit is switched off (the page as kept is not changed: a

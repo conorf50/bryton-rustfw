@@ -24,7 +24,7 @@ pub const DELETE_TAP: (u32, u32, u32, u32) = (W - 88, PAGE_Y, 88, 44);
 /// "DELETE" in red at the right end of a past ride's title line; a tap in [`DELETE_TAP`] (or Start held) asks.
 pub fn draw_delete(c: &mut impl Canvas) {
     let red = Style { fg: super::RED, scale: 1, ..LABEL };
-    text::draw_in(c, &red, W - 44, PAGE_Y + 8, 42, Align::Right, "DELETE");
+    text::draw_in(c, &red, W - 44, PAGE_Y + 8, 42, Align::Right, "Delete");
 }
 
 /// What a card shows besides its map and profile.
@@ -68,17 +68,17 @@ pub fn draw_title_line(c: &mut impl Canvas, date: &str, save: Option<Save>) {
         None => at(grey, 0, W, Align::Centre, date),
         Some(Save::Saved) => {
             at(grey, 4, 144, Align::Left, date);
-            at(green, 148, W - 150, Align::Right, "SAVED");
+            at(green, 148, W - 150, Align::Right, "Saved");
         }
         // the date gives way: 2x words do not fit beside it
         Some(Save::Copying) => {
-            at(green, 4, 70, Align::Left, "SAVED");
-            at(amber, 76, W - 78, Align::Right, "COPY...");
+            at(green, 4, 70, Align::Left, "Saved");
+            at(amber, 76, W - 78, Align::Right, "Copy...");
         }
-        Some(Save::Saving) => at(amber, 0, W, Align::Centre, "SAVING..."),
-        Some(Save::Retry) => at(amber, 0, W, Align::Centre, "SAVING: CARD RETRY"),
+        Some(Save::Saving) => at(amber, 0, W, Align::Centre, "Saving..."),
+        Some(Save::Retry) => at(amber, 0, W, Align::Centre, "Saving: card retry"),
         Some(Save::NoFullCopy) => at(amber, 0, W, Align::Centre, "SAVED, NO FULL COPY"),
-        Some(Save::Part) => at(amber, 0, W, Align::Centre, "SAVED: PART"),
+        Some(Save::Part) => at(amber, 0, W, Align::Centre, "Saved: part"),
         Some(Save::Failed(why)) => at(red, 0, W, Align::Centre, why),
     }
 }
@@ -141,7 +141,7 @@ pub const LAPS_TAP: (u32, u32, u32, u32) = (0, PAGE_Y, 64, 44);
 pub fn draw_laps_label(c: &mut impl Canvas) {
     let white = Style { scale: 1, ..LABEL };
     // its own width: a wider box cleared the title's first digit
-    text::draw_in(c, &white, 4, PAGE_Y + 8, white.width("LAPS"), Align::Left, "LAPS");
+    text::draw_in(c, &white, 4, PAGE_Y + 8, white.width("Laps"), Align::Left, "Laps");
 }
 
 /// Laps a list screen shows at once: rows of 32 px (a LABEL line, room to tell the rows apart) under the title and a
@@ -248,22 +248,22 @@ fn push_lap_dist(l: &mut Line<10>, m: u32, imperial: bool) {
 pub fn draw_lap_list(c: &mut impl Canvas, (laps, total): (&[LapRow], usize), top: usize, imperial: bool) {
     let mut title = Line::<20>::new();
     if total > laps.len() {
-        title.push_str("FIRST ");
+        title.push_str("First ");
         title.push_u32(laps.len() as u32);
-        title.push_str(" OF ");
+        title.push_str(" Of ");
         title.push_u32(total.min(99_999) as u32);
     } else {
-        title.push_str("LAPS");
+        title.push_str("Laps");
     }
     super::draw_title(c, title.as_str());
     let grey = Style { fg: super::GREY, ..LABEL };
     if laps.is_empty() {
-        text::draw_in(c, &grey, 0, super::LIST_Y + 20, W, Align::Centre, "NO LAPS");
+        text::draw_in(c, &grey, 0, super::LIST_Y + 20, W, Align::Centre, "No laps");
         return;
     }
     // (left, width) of each column: time, distance, W, HR
     const COLS: [(u32, u32); 4] = [(2, 82), (88, 50), (142, 48), (194, 38)];
-    let head = ["TIME", if imperial { "MI" } else { "KM" }, "W", "HR"];
+    let head = ["Time", if imperial { "mi" } else { "km" }, "W", "HR"];
     for (&(x, w), h) in COLS.iter().zip(head) {
         text::draw_in(c, &grey, x, super::LIST_Y + 2, w, Align::Right, h);
     }
@@ -336,20 +336,20 @@ impl Card {
         }
         let w = |v: Option<u16>| num(v.map(u32::from));
         card.stats = [
-            ("TIME", time),
-            (if imperial { "DIST MI" } else { "DIST KM" }, km),
-            (if imperial { "AVG MPH" } else { "AVG KM/H" }, speed),
+            ("Time", time),
+            (if imperial { "Dist mi" } else { "Dist km" }, km),
+            (if imperial { "Avg mph" } else { "Avg km/h" }, speed),
             if imperial {
-                ("ASC FT", num(s.ascent_m.map(|m| crate::feet(m.min(i32::MAX as u32) as i32) as u32)))
+                ("Asc ft", num(s.ascent_m.map(|m| crate::feet(m.min(i32::MAX as u32) as i32) as u32)))
             } else {
-                ("ASC M", num(s.ascent_m))
+                ("Asc m", num(s.ascent_m))
             },
             ("NP W", w(s.np)),
-            ("AVG W", w(s.avg_power)),
-            ("AVG HR", w(s.avg_hr)),
-            ("MAX HR", w(s.max_hr)),
+            ("Avg W", w(s.avg_power)),
+            ("Avg HR", w(s.avg_hr)),
+            ("Max HR", w(s.max_hr)),
             ("TSS", num(s.tss)),
-            ("KJ", num(s.kj)),
+            ("kJ", num(s.kj)),
         ];
         card
     }

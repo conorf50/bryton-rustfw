@@ -332,9 +332,9 @@ fn the_detector_sees_a_cut_label() {
     use crate::text::{Align, draw_in};
     let mut f = crate::ui::tests::Frame::new();
     clips::take();
-    draw_in(&mut f, &crate::ui::LABEL, 0, 0, 48, Align::Left, "CASSETTE");
-    clips::may_truncate(|| draw_in(&mut f, &crate::ui::LABEL, 0, 0, 48, Align::Left, "CASSETTE"));
-    assert_eq!(clips::take(), [("draw_in", "CASSETTE".into(), 48)]);
+    draw_in(&mut f, &crate::ui::LABEL, 0, 0, 48, Align::Left, "Cassette");
+    clips::may_truncate(|| draw_in(&mut f, &crate::ui::LABEL, 0, 0, 48, Align::Left, "Cassette"));
+    assert_eq!(clips::take(), [("draw_in", "Cassette".into(), 48)]);
 }
 
 /// The golden check: every screen's FNV-1a against test-data/walk.hashes. An intended screen change: run with

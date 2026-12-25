@@ -577,7 +577,7 @@ impl App {
             self.load_settings(b);
         }
         if !self.settings_store.file.loaded {
-            self.say(if self.emmc.lent() { "USB DRIVE ON" } else { "SETTINGS NOT READ" });
+            self.say(if self.emmc.lent() { "USB drive on" } else { "Settings not read" });
         }
         self.settings_store.file.loaded
     }
@@ -614,7 +614,7 @@ impl App {
                 }
             };
             if damaged {
-                self.notice("SETTINGS DAMAGED");
+                self.notice("Settings damaged");
             }
             let st = &mut self.settings_store;
             st.damaged = damaged;
@@ -679,11 +679,11 @@ impl App {
         if r == Ok(false) {
             // every name taken: the file stays, nothing written until a person clears one
             self.settings_store.file.dirty = false;
-            self.notice("SETTINGS DAMAGED");
+            self.notice("Settings damaged");
             return false;
         }
         self.fats_unsure();
-        self.notice("SETTINGS NOT SAVED");
+        self.notice("Settings not saved");
         self.settings_store.retry_ms = self.gps.ms.saturating_add(60_000);
         false
     }

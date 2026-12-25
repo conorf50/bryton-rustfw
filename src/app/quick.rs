@@ -88,25 +88,25 @@ impl App {
             l.push_str(unit);
         };
         match kind {
-            _ if !fresh && kind != Kind::Trainer => l.push_str("SEARCHING"),
-            Kind::Hr => with(&mut l, Field::Hr, " BPM"),
-            Kind::Speed => with(&mut l, Field::Speed, if self.settings.imperial { " MPH" } else { " KMH" }),
-            Kind::Cadence => with(&mut l, Field::Cadence, " RPM"),
+            _ if !fresh && kind != Kind::Trainer => l.push_str("Searching"),
+            Kind::Hr => with(&mut l, Field::Hr, " bpm"),
+            Kind::Speed => with(&mut l, Field::Speed, if self.settings.imperial { " mph" } else { " km/h" }),
+            Kind::Cadence => with(&mut l, Field::Cadence, " rpm"),
             Kind::SpeedCadence => {
-                with(&mut l, Field::Speed, if self.settings.imperial { "MPH " } else { "KMH " });
-                with(&mut l, Field::Cadence, "RPM");
+                with(&mut l, Field::Speed, if self.settings.imperial { "mph " } else { "km/h " });
+                with(&mut l, Field::Cadence, "rpm");
             }
             Kind::Shifting | Kind::Di2 => with(&mut l, Field::Gear, ""),
             Kind::Trainer => {
                 l.push_str(self.field_text(Field::TrainerMode).as_str());
                 if l.as_str().is_empty() || l.as_str() == "--" || !(fresh || self.ftms_on()) {
                     l.clear();
-                    l.push_str("SEARCHING");
+                    l.push_str("Searching");
                 }
             }
             Kind::Power => {}
         }
-        (l, if l.as_str() == "SEARCHING" { ui::GREY } else { ui::WHITE })
+        (l, if l.as_str() == "Searching" { ui::GREY } else { ui::WHITE })
     }
 
     /// The sensor's battery tag, from page 82 (the shifting systems: their metric, a percent for a Di2).
@@ -129,7 +129,7 @@ impl App {
         let armed = self.quick_zero_ok() && self.quick.zero.0.is_some_and(|t| !expired(t, now));
         let (fg, bg) = match self.powercal.phase() {
             Phase::Asking => {
-                l.push_str("ASKING...");
+                l.push_str("Asking...");
                 (ui::GREY, ui::DARK)
             }
             _ if armed => {
@@ -145,15 +145,15 @@ impl App {
                 (ui::WHITE, ui::DARK)
             }
             Phase::Failed => {
-                l.push_str("FAILED");
+                l.push_str("Failed");
                 (ui::RED, ui::DARK)
             }
             Phase::NoAnswer => {
-                l.push_str("NO ANSWER");
+                l.push_str("No answer");
                 (ui::RED, ui::DARK)
             }
             Phase::Ready | Phase::AutoSet => {
-                l.push_str("ZERO");
+                l.push_str("Zero");
                 if self.quick_zero_ok() { (ui::ON_ACCENT, ui::ACCENT) } else { (ui::GREY, ui::DARK) }
             }
         };
@@ -207,11 +207,11 @@ impl App {
                 let n = self.media_now();
                 match (i, n.title) {
                     (B_TITLE, None) => {
-                        put(&mut l, "NO PHONE");
+                        put(&mut l, "No phone");
                         ui::GREY
                     }
                     (B_TITLE, Some("")) => {
-                        put(&mut l, "NOTHING PLAYING");
+                        put(&mut l, "Nothing playing");
                         ui::GREY
                     }
                     (B_TITLE, Some(t)) => {
@@ -231,7 +231,7 @@ impl App {
                         l.push_u32(u32::from(v));
                         put(&mut l, "%");
                     }
-                    None => put(&mut l, "AUTO"),
+                    None => put(&mut l, "Auto"),
                 }
                 ui::WHITE
             }

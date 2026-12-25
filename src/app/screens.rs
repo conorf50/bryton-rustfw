@@ -763,7 +763,17 @@ impl App {
                         ui::redraw_field_label(&mut Panel(b, self.area(), self.look()), bx, was, now);
                     }
                     if bar != was_bar {
-                        ui::draw_zone_bar(&mut Panel(b, self.area(), self.look()), bx, bar); // a zone changed: the bar only
+                        let p = &mut Panel(b, self.area(), self.look());
+                        ui::draw_zone_bar(p, bx, bar); // a zone changed: the bar only
+                        if bar == ui::BLACK {
+                            // clearing the bar can clip the top dot of an 'i' in BARLOW2 labels
+                            let label = if f == Field::NextTurn {
+                                Self::next_turn_label(ts)
+                            } else {
+                                self.avg_field(f).label_in(self.settings.imperial, self.settings.temp_f)
+                            };
+                            ui::redraw_field_label(p, bx, label, label);
+                        }
                     }
                     if (was, was_fg) != (text, fg) {
                         let old = if was_fg == fg { was.as_str() } else { "" }; // a new colour: all of it

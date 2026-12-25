@@ -307,7 +307,7 @@ fn usb_drops_are_counted() {
     app.usb_dropped(&mut sim);
     app.usb_dropped(&mut sim);
     assert_eq!(sim.backup[USB_DROPS_BKP], 0x0b00_0002);
-    assert_eq!(app.notes.list[0].as_str(), "09:00 USB RECONNECT");
+    assert_eq!(app.notes.list[0].as_str(), "09:00 USB reconnect");
 }
 
 /// A failure's USB snapshot lands in its backup register; the board's keeper hands over the first one only.
@@ -339,7 +339,7 @@ fn a_drop_after_a_snapshot_keeps_its_registers() {
     assert_eq!(SNAP_BKP.iter().map(|&r| sim.backup[r]).collect::<Vec<_>>(), kept);
     app.usb_dropped(&mut sim); // the next drop counts again, over word 2
     assert_eq!(sim.backup[USB_DROPS_BKP], 0x0b00_0001);
-    assert_eq!(app.notes.list[0].as_str(), "09:00 USB RECONNECT");
+    assert_eq!(app.notes.list[0].as_str(), "09:00 USB reconnect");
 }
 
 /// The two diagnostics that share registers 0 and 31 (settings.rs) never read each other's words as their own: the
@@ -408,7 +408,7 @@ fn touch_edits_a_number_and_goes_back() {
     let left = 6900 - sim.ms;
     run(&mut sim, &mut app, left);
     assert!(app.menu.editing, "the tap edits");
-    assert_eq!(main_row(&app, row_of(menu::Row::Set(Setting::MaxHr))), "MAX HR < 191 >", "the swipe up adds one");
+    assert_eq!(main_row(&app, row_of(menu::Row::Set(Setting::MaxHr))), "Max HR < 191 >", "the swipe up adds one");
     run(&mut sim, &mut app, 1000);
     assert!(!app.menu.editing, "the second tap keeps it");
     assert_eq!(Settings::from_word(sim.backup[11]).max_hr, 191);
@@ -433,7 +433,7 @@ fn start_from_the_overview() {
     sim.save("ride_started");
     run(&mut sim, &mut app, 3500);
     app.press(&mut sim, Press::Short(Key::Start));
-    assert_eq!(app.notes.text.as_str(), "PAUSED: HOLD START TO END");
+    assert_eq!(app.notes.text.as_str(), "Paused: hold start to end");
     save_ride(&mut sim, &mut app);
     assert_eq!((app.screen(), app.ride.state()), (Screen::Summary, ride::State::Idle), "the ride's card");
     run(&mut sim, &mut app, 200);
@@ -442,7 +442,7 @@ fn start_from_the_overview() {
     assert_eq!(app.screen(), Screen::Main, "Back: the overview");
 }
 
-/// "RIDE SAVED" is said without covering the ride card's title (the date under the strip): the banner's 44 px are the
+/// "Ride saved" is said without covering the ride card's title (the date under the strip): the banner's 44 px are the
 /// strip and the title row, so over the card the notice goes to the notices list (the overview shows it) only.
 #[test]
 fn ride_saved_leaves_the_cards_title() {
@@ -455,7 +455,7 @@ fn ride_saved_leaves_the_cards_title() {
     save_ride(&mut sim, &mut app);
     assert_eq!(app.screen(), Screen::Summary);
     run(&mut sim, &mut app, 1500);
-    assert!(app.notes.list[0].as_str().ends_with("RIDE SAVED"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Ride saved"), "{}", app.notes.list[0].as_str());
     assert_consistent(&sim, &app);
     sim.save("ride_saved_card");
     // the title row (under the strip's line) still has the card's grey date, not the banner's orange fill
@@ -486,8 +486,8 @@ fn ride_card_at_the_end() {
     save_ride(&mut sim, &mut app);
     assert_eq!(app.screen(), Screen::Summary);
     let card = app.ride_card();
-    assert_eq!((card.stats[0].0, card.stats[0].1.as_str()), ("TIME", "0:40"));
-    assert_eq!(card.title.as_str(), "23 OCT 09:00");
+    assert_eq!((card.stats[0].0, card.stats[0].1.as_str()), ("Time", "0:40"));
+    assert_eq!(card.title.as_str(), "23 Oct 09:00");
     assert_consistent(&sim, &app);
     sim.save("ride_card");
 }
@@ -558,14 +558,14 @@ fn a_lost_battery_reading_is_retried_and_still_switches_off() {
     (sim.adc_down, sim.adc_init_fails, sim.battery_mv) = (true, 2, Some(3100));
     run(&mut sim, &mut app, 2 * u64::from(BATTERY_MS));
     assert_eq!(sim.adc_inits, 2, "retried at each reading");
-    assert!(!app.notes.list.iter().any(|n| n.as_str().ends_with("BATTERY UNKNOWN")), "not yet");
+    assert!(!app.notes.list.iter().any(|n| n.as_str().ends_with("Battery unknown")), "not yet");
     run(&mut sim, &mut app, u64::from(BATTERY_MS));
-    assert!(app.notes.list.iter().any(|n| n.as_str().ends_with("BATTERY UNKNOWN")), "the third miss");
+    assert!(app.notes.list.iter().any(|n| n.as_str().ends_with("Battery unknown")), "the third miss");
     assert_eq!(sim.adc_inits, 3, "the third retry brings it up");
     assert!(!sim.standby);
     run(&mut sim, &mut app, 3 * u64::from(BATTERY_MS));
     assert!(sim.standby && !sim.display_on, "empty: switched off");
-    let unknown = app.notes.list.iter().filter(|n| n.as_str().ends_with("BATTERY UNKNOWN")).count();
+    let unknown = app.notes.list.iter().filter(|n| n.as_str().ends_with("Battery unknown")).count();
     assert_eq!(unknown, 1, "said once");
 
     // the ADC stays dead (a VREFINT that never converts): a few retries, then one a minute
@@ -608,7 +608,7 @@ fn overview_notices_and_fields() {
     sim.gnss.fix = Some(7000);
     run(&mut sim, &mut app, 2000);
     assert_eq!(app.notes.list[0].as_str(), "", "no notice for the fix");
-    app.notice("RIDE SAVED");
+    app.notice("Ride saved");
     app.notice("A Long Caller Name Here");
     run(&mut sim, &mut app, 100);
     assert_consistent(&sim, &app);
@@ -721,14 +721,14 @@ fn gps_power_from_the_menu() {
     to_row(&mut sim, &mut app, menu::Row::Open(Menu::Bike));
     app.press(&mut sim, Press::Short(Key::Start));
     to_row(&mut sim, &mut app, menu::Row::Set(Setting::GpsPower));
-    assert_eq!(app.menu_row(Menu::Bike, 8).unwrap().1.as_str(), "AUTO");
+    assert_eq!(app.menu_row(Menu::Bike, 8).unwrap().1.as_str(), "Auto");
     app.press(&mut sim, Press::Short(Key::Start));
     run(&mut sim, &mut app, 1000);
-    assert_eq!(app.menu_row(Menu::Bike, 8).unwrap().1.as_str(), "FULL");
+    assert_eq!(app.menu_row(Menu::Bike, 8).unwrap().1.as_str(), "Full");
     assert_eq!(count(&sim, full), 2, "sent again");
     app.press(&mut sim, Press::Short(Key::Start));
     run(&mut sim, &mut app, 1000);
-    assert_eq!(app.menu_row(Menu::Bike, 8).unwrap().1.as_str(), "SAVER");
+    assert_eq!(app.menu_row(Menu::Bike, 8).unwrap().1.as_str(), "Saver");
     assert_eq!((count(&sim, saver), sim.gnss.pm_mode), (1, 2), "sent once, at once");
     let kept = Settings::from_word(0).with_power_word(sim.backup[POWER_BKP]).gps_power;
     assert_eq!(kept, crate::GpsPower::Saver, "kept");
@@ -951,7 +951,7 @@ fn auto_backlight_follows_the_ambient_light() {
     for _ in 0..4 {
         app.press(&mut sim, Press::Short(Key::Start)); // 60, 30, 10, AUTO
     }
-    assert_eq!(main_row(&app, row_of(menu::Row::Set(Setting::Light))), "BRIGHTNESS AUTO");
+    assert_eq!(main_row(&app, row_of(menu::Row::Set(Setting::Light))), "Brightness Auto");
     assert_eq!(Settings::from_word(sim.backup[11]).light_level, LIGHT_AUTO, "kept");
     for _ in 0..3 {
         app.press(&mut sim, Press::Short(Key::Back)); // SETTINGS, MENU, out
@@ -960,9 +960,9 @@ fn auto_backlight_follows_the_ambient_light() {
     to_row(&mut sim, &mut app, menu::Row::Open(Menu::BuiltIn));
     app.press(&mut sim, Press::Short(Key::Start));
     run(&mut sim, &mut app, 4000);
-    assert_eq!(built_in_row(&app, 0), "LUX 300");
-    assert_eq!(built_in_row(&app, 1), "TEMP C 21.5");
-    assert_eq!(built_in_row(&app, 2), "HPA 1013");
+    assert_eq!(built_in_row(&app, 0), "Lux 300");
+    assert_eq!(built_in_row(&app, 1), "Temp C 21.5");
+    assert_eq!(built_in_row(&app, 2), "hPa 1013");
     assert_consistent(&sim, &app);
     sim.save("sensor_rows");
     for _ in 0..4 {
@@ -1014,8 +1014,8 @@ fn missing_sensor_chips() {
     let mut app = App::start(&mut sim, None);
     run(&mut sim, &mut app, 10_000);
     assert_eq!(sim.light_level, LIGHT_LEVELS[1]);
-    assert_eq!(built_in_row(&app, 0), "LUX NONE");
-    assert_eq!(built_in_row(&app, 1), "TEMP C NONE");
+    assert_eq!(built_in_row(&app, 0), "Lux None");
+    assert_eq!(built_in_row(&app, 1), "Temp C None");
 }
 
 /// The barometer converts once per reading (one-shot), every 10 s.
@@ -1027,8 +1027,8 @@ fn barometer_one_shot() {
     assert_eq!(app.baro, Some((10_132, 2150)));
     sim.bus.baro = Some((9_500, -512));
     run(&mut sim, &mut app, 20_000);
-    assert_eq!(built_in_row(&app, 1), "TEMP C -5.1");
-    assert_eq!(built_in_row(&app, 2), "HPA 950");
+    assert_eq!(built_in_row(&app, 1), "Temp C -5.1");
+    assert_eq!(built_in_row(&app, 2), "hPa 950");
 }
 
 /// Back on the overview does nothing (it used to switch the light off, a black screen that looked like a crash).
@@ -1077,7 +1077,7 @@ fn back_says_no_to_a_confirmation() {
     assert_eq!(app.menu_row(Menu::System, import).unwrap().1.as_str(), "SURE?");
     app.input(&mut sim, Input::Back);
     assert_eq!(app.screen(), Screen::Menu(Menu::System, import), "the menu stays");
-    assert_eq!(app.menu_row(Menu::System, import).unwrap().1.as_str(), "FROM STOCK");
+    assert_eq!(app.menu_row(Menu::System, import).unwrap().1.as_str(), "From stock");
     run(&mut sim, &mut app, 200);
     assert!(app.notes.ms.is_none());
     assert_consistent(&sim, &app);
@@ -1098,13 +1098,13 @@ fn lap_on_the_overview_marks_a_lap() {
     let mut app = App::start(&mut sim, None);
     app.press(&mut sim, Press::Short(Key::Lap));
     run(&mut sim, &mut app, 200);
-    assert_ne!(app.notes.text.as_str(), "LAP", "no ride: no lap");
+    assert_ne!(app.notes.text.as_str(), "Lap", "no ride: no lap");
     app.press(&mut sim, Press::Short(Key::Start));
     run(&mut sim, &mut app, 5000);
     app.press(&mut sim, Press::Short(Key::Back));
     assert_eq!(app.screen(), Screen::Main);
     app.press(&mut sim, Press::Short(Key::Lap));
-    assert!(app.notes.text.as_str().starts_with("LAP"));
+    assert!(app.notes.text.as_str().starts_with("Lap"));
     run(&mut sim, &mut app, 200);
     assert_eq!(app.screen(), Screen::Main);
     assert_consistent(&sim, &app);
@@ -1365,13 +1365,13 @@ fn banners_wait_their_turn() {
     app.say_as("2/6 200-220W", Banner::Ride); // the workout's step and a turn, in one second
     app.say_as("< LEFT NOW", Banner::Now);
     assert_eq!(shown(&mut sim, &mut app, 200).as_deref(), Some("< LEFT NOW"), "the turn first");
-    app.say("LAP");
+    app.say("Lap");
     assert_eq!(shown(&mut sim, &mut app, 200).as_deref(), Some("< LEFT NOW"), "not covered by LAP");
     assert_eq!(shown(&mut sim, &mut app, BANNER_MS.into()).as_deref(), Some("2/6 200-220W"), "then the step");
     assert_eq!(shown(&mut sim, &mut app, BANNER_MS.into()), None, "LAP gave way to the step: nothing after");
     app.say_as("< RIGHT 200 M", Banner::Cue);
-    app.alarm("OFF COURSE");
-    assert_eq!(shown(&mut sim, &mut app, 200).as_deref(), Some("OFF COURSE"), "an alarm first");
+    app.alarm("Off course");
+    assert_eq!(shown(&mut sim, &mut app, 200).as_deref(), Some("Off course"), "an alarm first");
     assert_eq!(shown(&mut sim, &mut app, BANNER_MS.into()).as_deref(), Some("< RIGHT 200 M"), "then the cue");
 }
 
@@ -1400,9 +1400,9 @@ fn banners_replaced_do_not_come_back() {
     app.say_as("> RIGHT NOW", Banner::Now);
     assert_eq!(shown(&mut sim, &mut app, BANNER_MS.into()), None, "not RIGHT 200 M after RIGHT NOW");
     // the same kind: the newer replaces, the older does not follow
-    app.say("LAP");
-    app.say("LAP");
-    assert_eq!(shown(&mut sim, &mut app, u64::from(BANNER_MS) - 200).as_deref(), Some("LAP"));
+    app.say("Lap");
+    app.say("Lap");
+    assert_eq!(shown(&mut sim, &mut app, u64::from(BANNER_MS) - 200).as_deref(), Some("Lap"));
     assert_eq!(shown(&mut sim, &mut app, 400), None, "LAP twice is up 4 s, not 8");
     app.say_as("2/6 200-220W", Banner::Ride);
     app.say_as("3/6 150W", Banner::Ride);
@@ -1417,9 +1417,9 @@ fn touch_can_be_switched_off() {
     let (mut sim, mut app) = started();
     app.press(&mut sim, Press::Long(Key::Page));
     to_row(&mut sim, &mut app, menu::Row::Set(Setting::Touch));
-    assert_eq!(main_row(&app, row_of(menu::Row::Set(Setting::Touch))), "TOUCH ON");
+    assert_eq!(main_row(&app, row_of(menu::Row::Set(Setting::Touch))), "Touch On");
     app.press(&mut sim, Press::Short(Key::Start));
-    assert_eq!(main_row(&app, row_of(menu::Row::Set(Setting::Touch))), "TOUCH OFF");
+    assert_eq!(main_row(&app, row_of(menu::Row::Set(Setting::Touch))), "Touch Off");
     assert!(!Settings::from_word(sim.backup[WHEEL_BKP]).touch, "kept");
     run(&mut sim, &mut app, 200);
     assert_consistent(&sim, &app);
@@ -1453,13 +1453,13 @@ fn import_asks_first() {
     app.settings.ftp = 55; // stock's is another: an import shows
     app.input(&mut sim, Input::Select);
     assert_eq!((app.menu_row(Menu::System, import).unwrap().1.as_str(), app.settings.ftp), ("SURE?", 55));
-    assert_eq!(app.notes.text.as_str(), "IMPORT SETTINGS?\nSTART: YES BACK: NO");
+    assert_eq!(app.notes.text.as_str(), "Import settings?\nStart: yes Back: no");
     run(&mut sim, &mut app, 200);
     assert_consistent(&sim, &app);
     sim.save("import_sure");
     app.input(&mut sim, Input::Prev);
     app.input(&mut sim, Input::Next);
-    assert_eq!(app.menu_row(Menu::System, import).unwrap().1.as_str(), "FROM STOCK", "dropped by Page");
+    assert_eq!(app.menu_row(Menu::System, import).unwrap().1.as_str(), "From stock", "dropped by Page");
     run(&mut sim, &mut app, 200);
     assert_consistent(&sim, &app);
     app.input(&mut sim, Input::Select);
@@ -1562,7 +1562,7 @@ fn born_sets_max_hr_from_the_age_until_it_is_set_by_hand() {
     app.press(&mut sim, Press::Short(Key::Start));
     assert_eq!((app.settings.birth_year, app.settings.max_hr), (1985, 220 - (year - 1985)));
     assert!(app.settings.max_hr_age);
-    assert_eq!(app.notes.text.as_str(), std::format!("MAX HR {} FROM AGE", app.settings.max_hr));
+    assert_eq!(app.notes.text.as_str(), std::format!("Max HR {} from age", app.settings.max_hr));
     app.press(&mut sim, Press::Short(Key::Start));
     app.press(&mut sim, Press::Short(Key::Page)); // 1984: a year older
     app.press(&mut sim, Press::Short(Key::Start));
@@ -1768,7 +1768,7 @@ fn bike_weight() {
     let mut sim = Sim::new(9, 0, 0);
     let mut app = App::start(&mut sim, None);
     let row = |app: &App| app.menu_row(Menu::Bike, 1).map(|(l, v, _)| format!("{} {}", l.as_str(), v.as_str()));
-    assert_eq!(row(&app).as_deref(), Some("WEIGHT 9.0 KG"));
+    assert_eq!(row(&app).as_deref(), Some("Weight 9.0 kg"));
     assert_eq!(app.pace_rider().mass, f32::from(app.settings.weight_kg) + 9.0);
     app.settings.bike_hg = 50;
     app.settings.step(menu::Setting::BikeWeight, false);
@@ -1778,7 +1778,7 @@ fn bike_weight() {
     }
     assert_eq!(app.settings.bike_hg, 250);
     app.settings.bike_hg = 85;
-    assert_eq!(row(&app).as_deref(), Some("WEIGHT 8.5 KG"));
+    assert_eq!(row(&app).as_deref(), Some("Weight 8.5 kg"));
     assert_eq!(app.pace_rider().mass, f32::from(app.settings.weight_kg) + 8.5);
     // every action and the alerts kept across the two registers
     app.settings.remote = [Remote::Lap, Remote::Play, Remote::PrevTrack, Remote::Start];
@@ -2266,7 +2266,7 @@ fn summary_shows_the_save_and_pages() {
     for (name, state) in [
         ("copying", Save::Copying),
         ("saving", Save::Saving),
-        ("failed", Save::Failed("NOT SAVED: CARD")),
+        ("failed", Save::Failed("Not saved: card")),
         ("part", Save::Part),
         ("nocopy", Save::NoFullCopy),
     ] {
@@ -2386,9 +2386,9 @@ fn summary_is_not_saved_without_a_writable_card_or_behind_a_save() {
     app.press(&mut sim, Press::Short(Key::Start));
     save_ride(&mut sim, &mut app);
     assert_eq!(app.screen(), Screen::Summary);
-    assert_eq!(app.save_now(), Save::Failed("NOT RECORDED"));
+    assert_eq!(app.save_now(), Save::Failed("Not recorded"));
     never_saved(&mut sim, &mut app, 20_000);
-    assert_eq!(app.save_now(), Save::Failed("NOT RECORDED"));
+    assert_eq!(app.save_now(), Save::Failed("Not recorded"));
 }
 
 /// Laps left by Back do not leave an old summary to come back: a later `close()` goes to the overview. A partial

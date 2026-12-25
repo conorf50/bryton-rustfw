@@ -313,8 +313,8 @@ fn watch_on(image: Vec<u8>, route: fn(u64) -> (i32, i32, i32), seconds: u64) -> 
 #[test]
 fn page_banners_card_and_back() {
     let (mut sim, mut app, banners, screens) = watch(faster, 240);
-    assert!(banners.iter().any(|b| b == "SEGMENT Test climb 300 M"), "{banners:?}");
-    let fin = banners.iter().find(|b| b.starts_with("SEGMENT 2:")).unwrap_or_else(|| panic!("{banners:?}"));
+    assert!(banners.iter().any(|b| b == "Segment Test climb 300 m"), "{banners:?}");
+    let fin = banners.iter().find(|b| b.starts_with("Segment 2:")).unwrap_or_else(|| panic!("{banners:?}"));
     assert!(fin.contains(" -0:"), "ahead: {fin}");
     assert_eq!(screens.iter().filter(|s| **s == Screen::Ride(CLIMB)).count(), 1, "{screens:?}");
     assert_eq!(screens.last(), Some(&Screen::SegmentResult), "{screens:?}");
@@ -546,12 +546,12 @@ fn segments_menu_lists_the_card() {
     app.show(&mut sim);
     run(&mut sim, &mut app, 1500);
     let row = |i| app.menu_row(Menu::Segments, i).map(|(l, v, _)| (l.as_str().to_string(), v.as_str().to_string()));
-    assert_eq!(row(0), Some(("LIVE SEGMENTS".into(), "ON".into())));
-    assert_eq!(row(1), Some(("TARGET".into(), "AUTO".into())));
+    assert_eq!(row(0), Some(("Live segments".into(), "On".into())));
+    assert_eq!(row(1), Some(("Target".into(), "Auto".into())));
     let (name, value) = row(2).unwrap();
     assert_eq!(name, "TEST CLIMB");
-    assert!(value.ends_with(" KM"), "{value}");
-    assert_eq!(row(3), Some(("SKIPPED FILES".into(), "3".into())));
+    assert!(value.ends_with(" km"), "{value}");
+    assert_eq!(row(3), Some(("Skipped files".into(), "3".into())));
     assert_eq!(row(4), None);
     sim.save("segment_menu");
 }
@@ -614,7 +614,7 @@ fn utf8_names_are_cut_not_blanked() {
             banners.push(app.notes.text.as_str().to_string());
         }
     }
-    assert!(banners.iter().any(|b| b == "SEGMENT AB 300 M"), "{banners:?}");
+    assert!(banners.iter().any(|b| b == "Segment AB 300 m"), "{banners:?}");
 }
 
 /// The list shows the id and "--" while a ride runs (no header is read then).
@@ -644,7 +644,7 @@ fn approach_read_cost() {
         let before = sim.emmc.bytes_read;
         app.step(&mut sim);
         sim.sleep_ms(POLL_MS);
-        if app.notes.ms.is_some() && app.notes.text.as_str().ends_with("300 M") {
+        if app.notes.ms.is_some() && app.notes.text.as_str().ends_with("300 m") {
             read = sim.emmc.bytes_read - before;
             break;
         }

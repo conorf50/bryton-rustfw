@@ -153,11 +153,11 @@ fn ign_map_under_the_map() {
     assert_consistent(&sim, &app);
 }
 
-/// The map page (page 3 by default) through a ride: "NO FIX" until the first fix, then the track and the arrow;
+/// The map page (page 3 by default) through a ride: "No fix" until the first fix, then the track and the arrow;
 /// fitted again a few times while the ride goes out, never once the loop is closed; between those, only small
 /// boxes are redrawn. The panel always equals the screenshot rendered row by row.
 /// Before any fix, the map shows the last known position (kept from an earlier power-up) as a grey dot instead
-/// of "NO FIX"; the first fix replaces it with the arrow.
+/// of "No fix"; the first fix replaces it with the arrow.
 #[test]
 fn map_shows_the_last_known_position_until_a_fix() {
     let mut sim = Sim::new(9, 0, 0);
@@ -388,7 +388,7 @@ fn map_crosshair_toggles_the_route() {
     assert_eq!(app.map_view(0).unwrap().mpp16, default, "the default view again");
 }
 
-/// No position, no view (the fit of nothing: "NO FIX"); with one, the default view is about 1 km across, and "+" and
+/// No position, no view (the fit of nothing: "No fix"); with one, the default view is about 1 km across, and "+" and
 /// "-" work from it.
 #[test]
 fn map_default_view_without_a_fix() {

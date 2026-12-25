@@ -45,16 +45,16 @@ fn auto_turns_on_under_the_threshold_once_and_off_when_charging() {
     run(&mut sim, &mut app, 150_000); // the reading is smoothed
     assert!(app.strip.battery.is_some_and(|p| p <= BATTERY_SAVER_PERCENT), "{:?} %", app.strip.battery);
     assert!(app.saver_on());
-    assert!(app.notes.list[0].as_str().ends_with("BATTERY SAVER ON"), "{}", app.notes.list[0].as_str());
-    let told = app.notes.list.iter().filter(|n| n.as_str().ends_with("BATTERY SAVER ON")).count();
+    assert!(app.notes.list[0].as_str().ends_with("Battery saver on"), "{}", app.notes.list[0].as_str());
+    let told = app.notes.list.iter().filter(|n| n.as_str().ends_with("Battery saver on")).count();
     run(&mut sim, &mut app, 60_000);
-    let again = app.notes.list.iter().filter(|n| n.as_str().ends_with("BATTERY SAVER ON")).count();
+    let again = app.notes.list.iter().filter(|n| n.as_str().ends_with("Battery saver on")).count();
     assert_eq!((told, again), (1, 1), "said once");
     assert_eq!(sim.light_level, 0, "the 10 s time-out");
     sim.charger = true;
     run(&mut sim, &mut app, 15_000);
     assert!(!app.saver_on());
-    assert!(app.notes.list[0].as_str().ends_with("BATTERY SAVER OFF"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Battery saver off"), "{}", app.notes.list[0].as_str());
     app.press(&mut sim, Press::Short(Key::Page));
     run(&mut sim, &mut app, 2000);
     assert_eq!(sim.light_level, 100);
@@ -135,7 +135,7 @@ fn auto_chosen_while_low_says_so_and_the_threshold_edges_hold() {
     assert!(!app.saver_on());
     app.settings.saver = SaverMode::Auto;
     run(&mut sim, &mut app, 15_000);
-    assert!(app.notes.list[0].as_str().ends_with("BATTERY SAVER ON"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Battery saver on"), "{}", app.notes.list[0].as_str());
     // a rise to 22 % stays on: only the charger ends it
     sim.battery_mv = Some(mv_for(22));
     run(&mut sim, &mut app, 150_000);

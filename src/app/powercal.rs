@@ -17,7 +17,7 @@ impl App {
     /// Opens the calibration screen, unless a ride runs.
     pub(crate) fn open_powercal(&mut self) {
         if self.ride.state() == ride::State::Running {
-            return self.say("STOP TO CALIBRATE");
+            return self.say("Stop to calibrate");
         }
         self.powercal.reset();
         self.powercal_shown = None;
@@ -29,9 +29,9 @@ impl App {
         if self.powercal.asking() {
             self.powercal.reset();
         } else if self.ride.state() == ride::State::Running {
-            self.say("STOP TO CALIBRATE");
+            self.say("Stop to calibrate");
         } else if !self.radio.paired_heard(Kind::Power) {
-            self.say("NO POWER METER HEARD");
+            self.say("No power meter heard");
         } else {
             self.powercal.start_zero();
         }
@@ -79,17 +79,17 @@ impl App {
     /// The whole calibration screen.
     pub(crate) fn draw_powercal(&self, c: &mut impl Canvas) {
         let w = ui::W - 16;
-        ui::draw_title(c, "POWER ZERO");
+        ui::draw_title(c, "Power zero");
         let grey = Style { fg: ui::GREY, ..ui::LABEL };
         let mut y = ui::LIST_Y + 4;
         let (color, status) = match self.powercal.phase() {
             Phase::Ready | Phase::Asking => {
-                for line in ["UNCLIP,", "CRANKS VERTICAL,", "NO PRESSURE"] {
+                for line in ["UNCLIP,", "CRANKS VERTICAL,", "No pressure"] {
                     draw_in(c, &ui::LABEL, 8, y, w, Align::Centre, line);
                     y += 26;
                 }
                 let asking = self.powercal.asking();
-                (ui::GREY, if asking { "ASKING..." } else { "" })
+                (ui::GREY, if asking { "Asking..." } else { "" })
             }
             Phase::Done(offset, before) => {
                 let mut l = Line::<12>::new();
@@ -97,11 +97,11 @@ impl App {
                     l.push_str("-");
                 }
                 l.push_u32(u32::from(offset.unsigned_abs()));
-                draw_in(c, &grey, 8, y, w, Align::Centre, "ZERO OFFSET");
+                draw_in(c, &grey, 8, y, w, Align::Centre, "Zero offset");
                 draw_in(c, &Style { fg: ui::WHITE, ..ui::VALUE }, 8, y + 26, w, Align::Centre, l.as_str());
                 if let Some(p) = before {
                     let mut l = Line::<20>::new();
-                    l.push_str("WAS ");
+                    l.push_str("Was ");
                     if p < 0 {
                         l.push_str("-");
                     }
@@ -110,25 +110,25 @@ impl App {
                 }
                 (ui::WHITE, "")
             }
-            Phase::Failed => (ui::RED, "FAILED"),
-            Phase::NoAnswer => (ui::RED, "NO ANSWER"),
+            Phase::Failed => (ui::RED, "Failed"),
+            Phase::NoAnswer => (ui::RED, "No answer"),
             Phase::AutoSet => {
-                (ui::WHITE, if self.powercal.auto() == Some(AutoZero::On) { "AUTO ZERO ON" } else { "AUTO ZERO OFF" })
+                (ui::WHITE, if self.powercal.auto() == Some(AutoZero::On) { "Auto zero on" } else { "Auto zero off" })
             }
         };
         if !status.is_empty() {
             draw_in(c, &Style { fg: color, ..ui::LABEL }, 8, 150, w, Align::Centre, status);
         }
         if let Some(a @ (AutoZero::On | AutoZero::Off)) = self.powercal.auto() {
-            let label = if a == AutoZero::On { "AUTO ZERO: ON" } else { "AUTO ZERO: OFF" };
+            let label = if a == AutoZero::On { "Auto zero: On" } else { "Auto zero: Off" };
             btn(c, AUTO_BTN, ui::DARK, ui::WHITE, label);
         } else if self.powercal.auto() == Some(AutoZero::Unsupported) {
-            draw_in(c, &grey, 8, AUTO_BTN.1 + 14, w, Align::Centre, "NO AUTO ZERO");
+            draw_in(c, &grey, 8, AUTO_BTN.1 + 14, w, Align::Centre, "No auto zero");
         }
         if self.powercal.asking() {
-            btn(c, MAIN_BTN, ui::DARK, ui::WHITE, "CANCEL");
+            btn(c, MAIN_BTN, ui::DARK, ui::WHITE, "Cancel");
         } else {
-            btn(c, MAIN_BTN, ui::ACCENT, ui::ON_ACCENT, "CALIBRATE");
+            btn(c, MAIN_BTN, ui::ACCENT, ui::ON_ACCENT, "Calibrate");
         }
     }
 }

@@ -25,7 +25,7 @@ impl App {
     pub(crate) fn save_settle(&mut self) {
         let done = self.rec.clean.phase() == recorder::Phase::Done;
         if self.save == Save::Saving && (done || self.rec.clean.stuck() || self.rec.clean.fails() >= 3) {
-            self.save = Save::Failed("NOT SAVED: CARD");
+            self.save = Save::Failed("Not saved: Card");
         }
     }
 
@@ -67,14 +67,14 @@ impl App {
         };
         ui::card::Totals {
             rows: [
-                ("ELAPSED H:MM", elapsed),
-                (if imp { "MAX MPH" } else { "MAX KM/H" }, top),
-                ("AVG CADENCE RPM", num(r.avg_cadence().map(u32::from))),
-                ("ENERGY KCAL", num(Some(self.power.kcal()))),
-                ("MAX POWER W", num(self.power.max().map(u32::from))),
-                ("BEST 5 MIN W", num(at(300))),
-                ("BEST 20 MIN W", num(at(1200))),
-                ("LAPS", num(Some(r.laps().saturating_add(1)))),
+                ("Elapsed H:MM", elapsed),
+                (if imp { "Max mph" } else { "Max km/h" }, top),
+                ("Avg cadence rpm", num(r.avg_cadence().map(u32::from))),
+                ("Energy kcal", num(Some(self.power.kcal()))),
+                ("Max power W", num(self.power.max().map(u32::from))),
+                ("Best 5 min W", num(at(300))),
+                ("Best 20 min W", num(at(1200))),
+                ("Laps", num(Some(r.laps().saturating_add(1)))),
             ],
         }
     }
@@ -99,7 +99,7 @@ impl App {
     /// the card is free; they open from [`App::laps_step`] when the history has the ride (one scan, not one a press).
     pub(crate) fn summary_laps(&mut self) {
         if !matches!(self.save_now(), Save::Saved | Save::NoFullCopy | Save::Part) || !self.ride_settled() {
-            return self.say(if matches!(self.save, Save::Failed(_)) { "NOT ON THE CARD" } else { "SAVING: WAIT" });
+            return self.say(if matches!(self.save, Save::Failed(_)) { "Not on the card" } else { "Saving: wait" });
         }
         (self.laps_wanted, self.laps_scanned) = (true, false);
         self.laps_step();
@@ -118,14 +118,14 @@ impl App {
         if let Some(&r) = (0..).map_while(|i| self.stock.index.get(i)).find(|r| r.start == (y, mo, d, h, mi)) {
             self.laps_wanted = false;
             self.past.start(&r, self.settings.ftp, self.settings.imperial); // App::step_past opens the list
-            self.say("READING RIDE");
+            self.say("Reading ride");
         } else if self.stock.status() != stock::Status::Running && !self.laps_scanned {
             self.laps_scanned = true;
             self.rescan();
         } else if self.laps_scanned && self.stock.status() != stock::Status::Running {
             // scanned, and the ride is not in it
             (self.laps_wanted, self.laps_scanned) = (false, false);
-            self.say("NO LAPS IN HISTORY");
+            self.say("No laps in history");
         }
     }
 }

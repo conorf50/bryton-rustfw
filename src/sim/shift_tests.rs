@@ -71,13 +71,13 @@ fn di2_pairs_and_shows_gear_and_battery() {
     let mut app = App::start_with(&mut sim, Some(KEY), Some(DI2_KEY));
     assert!(sim.nordic.got.contains(&[&[6, 0xcc, 1][..], &DI2_KEY].concat()), "Shimano's key on network 1");
     assert!(sim.nordic.got.contains(&vec![6, 0xc2, 6, 0, 1, 0]), "channel 6 on network 1");
-    assert_eq!(sensor_row(&app, 6), "DI2 ADD");
+    assert_eq!(sensor_row(&app, 6), "DI2 Add");
     select_sensor(&mut sim, &mut app, Kind::Di2 as usize);
     assert!(sim.nordic.got.contains(&vec![6, 0xd3, 6, 0, 0, 1, 0]), "any Di2");
     run(&mut sim, &mut app, 3000);
     let id = SensorId { device: 4321, trans: 0xf1 };
     assert_eq!(sim.backup[14], Kind::Di2.to_word(id), "paired and kept");
-    assert_eq!(sensor_row(&app, 6), "DI2 CONNECTED");
+    assert_eq!(sensor_row(&app, 6), "DI2 Connected");
     assert_eq!(app.field_text(Field::Gear).as_str(), "2-11");
     assert_eq!(app.field_text(Field::ShiftBattery).as_str(), "60%");
     assert_eq!(app.field_color(Field::ShiftBattery), crate::ui::WHITE);
@@ -104,7 +104,7 @@ fn di2_without_its_key() {
     sim.own_settings();
     let mut app = App::start(&mut sim, Some(KEY));
     assert!(!sim.nordic.got.iter().any(|p| p.starts_with(&[6, 0xcc, 1])), "no network 1");
-    assert_eq!(sensor_row(&app, 6), "DI2 NO KEY");
+    assert_eq!(sensor_row(&app, 6), "DI2 No key");
     select_sensor(&mut sim, &mut app, Kind::Di2 as usize);
     assert!(!sim.nordic.got.iter().any(|p| p.starts_with(&[6, 0xc4, 6])), "channel 6 never opened");
     assert_eq!(sim.backup[14], 0);
@@ -132,8 +132,8 @@ fn di2_buttons_do_their_actions() {
         app.press(&mut sim, Press::Short(Key::Start));
     }
     let row = |app: &App, i| app.menu_row(Menu::Remote, i).map(|(l, v, _)| format!("{} {}", l.as_str(), v.as_str()));
-    assert_eq!(row(&app, 1).unwrap(), "R PRESS NEXT PAGE");
-    assert_eq!(row(&app, 3).unwrap(), "R HOLD LAP");
+    assert_eq!(row(&app, 1).unwrap(), "R press Next page");
+    assert_eq!(row(&app, 3).unwrap(), "R hold Lap");
     let saved = Settings::from_word(0).with_power_word(sim.backup[POWER_BKP]).with_alerts_word(sim.backup[ALERTS_BKP]);
     assert_eq!(saved.remote, [Remote::None, Remote::NextPage, Remote::None, Remote::Lap], "kept");
     for _ in 0..3 {
@@ -149,7 +149,7 @@ fn di2_buttons_do_their_actions() {
     let mut said = std::vec::Vec::new();
     while sim.ms < 31_500 {
         run(&mut sim, &mut app, POLL_MS.into());
-        if app.notes.text.as_str().starts_with("LAP") && said.last() != Some(&(sim.ms >= 30_000)) {
+        if app.notes.text.as_str().starts_with("Lap") && said.last() != Some(&(sim.ms >= 30_000)) {
             said.push(sim.ms >= 30_000);
         }
     }
@@ -169,7 +169,7 @@ fn ant_plus_shifting() {
     run(&mut sim, &mut app, 3000);
     assert_eq!(sim.backup[14], Kind::Shifting.to_word(SensorId { device: 77, trans: 0xf1 }));
     assert_eq!(app.field_text(Field::Gear).as_str(), "2-11");
-    assert_eq!(app.field_text(Field::ShiftBattery).as_str(), "LOW");
+    assert_eq!(app.field_text(Field::ShiftBattery).as_str(), "Low");
     assert_eq!(app.field_color(Field::ShiftBattery), crate::ui::RED);
     // forgetting it clears its pairing; forgetting the Di2 (which it is not) leaves the register alone
     sim.backup[14] = Kind::Shifting.to_word(SensorId { device: 77, trans: 0xf1 });
@@ -257,7 +257,7 @@ fn hood_lap_on_the_overview() {
     let mut lap = false;
     while sim.ms < 9_000 {
         run(&mut sim, &mut app, POLL_MS.into());
-        lap |= app.notes.text.as_str().starts_with("LAP");
+        lap |= app.notes.text.as_str().starts_with("Lap");
     }
     assert!(lap, "a lap at the press");
     assert_eq!(app.screen(), Screen::Main);
@@ -296,7 +296,7 @@ fn di2_channel_refused_leaves_ant_plus() {
     sim.backup[Kind::Hr.backup()] = Kind::Hr.to_word(SensorId { device: 99, trans: 1 });
     let app = App::start_with(&mut sim, Some(KEY), Some(DI2_KEY));
     assert!(sim.nordic.got.iter().any(|p| p.starts_with(&[6, 0xc4, 0])), "the strap's channel opened");
-    assert_eq!(sensor_row(&app, 6), "DI2 NO KEY");
+    assert_eq!(sensor_row(&app, 6), "DI2 No key");
 }
 
 /// Review of 571e613: a Di2 and an ANT+ Shifting system open together shared the gear and register 14 (pairing
@@ -309,12 +309,12 @@ fn one_shifting_system_at_a_time() {
     sim.nordic.sensors.push(AntSensor { device_type: 1, id: 4321, data: di2, network: 1, ack: &[4] });
     sim.nordic.sensors.push(AntSensor { device_type: 0x22, id: 77, data: axs, network: 0, ack: &[] });
     let mut app = App::start_with(&mut sim, Some(KEY), Some(DI2_KEY));
-    assert_eq!(sensor_row(&app, 6), "DI2 SEARCHING");
+    assert_eq!(sensor_row(&app, 6), "DI2 Searching");
     select_sensor(&mut sim, &mut app, Kind::Shifting as usize);
     assert!(sim.nordic.got.contains(&vec![6, 0xc5, 6]), "the Di2's channel closed");
     run(&mut sim, &mut app, 3000);
-    assert_eq!(sensor_row(&app, 6), "DI2 ADD");
-    assert_eq!(sensor_row(&app, 5), "SHIFTING CONNECTED");
+    assert_eq!(sensor_row(&app, 6), "DI2 Add");
+    assert_eq!(sensor_row(&app, 5), "SHIFTING Connected");
     assert_eq!(sim.backup[14], Kind::Shifting.to_word(SensorId { device: 77, trans: 0xf1 }));
 }
 

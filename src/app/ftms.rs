@@ -323,7 +323,7 @@ impl App {
     /// SENSORS' BT TRAINER: a scan, and the list of the trainers heard.
     pub(crate) fn ftms_search(&mut self, b: &mut impl Board) {
         if !self.ble.is_some_and(|v| v.central) {
-            return self.say("NO BT TRAINER\nRADIO: ONE LINK");
+            return self.say("No BT trainer\nRadio: one link");
         }
         (self.ftms.searching, self.ftms.n_found) = (true, 0);
         self.ftms_retry();
@@ -359,7 +359,7 @@ impl App {
         self.ftms_retry();
         self.ftms.backoff_ms = FIRST_WAIT_MS;
         self.close();
-        self.notice("BT TRAINER PAIRED");
+        self.notice("BT trainer paired");
     }
 
     /// The Bluetooth trainer forgotten (SENSORS: BT TRAINER, confirmed).
@@ -567,7 +567,7 @@ impl App {
                         Step::Chars(start)
                     }
                     None => {
-                        self.notice(if self.ftms.fec { "NOT A FE-C TRAINER" } else { "NOT AN FTMS TRAINER" });
+                        self.notice(if self.ftms.fec { "Not a FE-C trainer" } else { "Not an FTMS trainer" });
                         return self.ftms_drop(b);
                     }
                 }
@@ -685,7 +685,7 @@ impl App {
                     (f.step, f.control, f.tries, f.backoff_ms) = (Step::Ready, write, 0, FIRST_WAIT_MS);
                     self.trainer.resend();
                     if !write {
-                        self.notice("BT TRAINER: NO CONTROL");
+                        self.notice("BT trainer: no control");
                     }
                     return;
                 }
@@ -696,7 +696,7 @@ impl App {
                         if f.regain_wait != REGAIN_MS {
                             return; // said when it was first refused
                         }
-                        return self.notice("BT TRAINER: NO CONTROL");
+                        return self.notice("BT trainer: no control");
                     }
                     if f.cp_inflight {
                         return; // a command's write is out: one GATT procedure at a time
@@ -770,7 +770,7 @@ impl App {
                     (f.tries, f.backoff_ms, f.regain_wait) = (0, FIRST_WAIT_MS, REGAIN_MS);
                     self.trainer.resend(); // what stood before is sent again, under this control
                 } else if f.regain_wait == REGAIN_MS {
-                    self.notice("BT TRAINER: NO CONTROL"); // the first refusal: asked again later, quietly
+                    self.notice("BT trainer: no control"); // the first refusal: asked again later, quietly
                 }
             } else if f.cp_wait == Some(op) {
                 f.cp_wait = None;

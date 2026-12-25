@@ -15,9 +15,9 @@ impl App {
     /// SYSTEM > SCREENSHOT: the menus left, the screen under them saved at the next pass; else why not, said.
     pub(crate) fn screenshot(&mut self) {
         let why = match () {
-            _ if self.emmc.lent() => "USB DRIVE ON",
-            _ if !self.card_writable => "CARD READ ONLY",
-            _ if !self.ride_settled() => "NOT DURING A RIDE\nTRY AFTER THE RIDE",
+            _ if self.emmc.lent() => "USB drive on",
+            _ if !self.card_writable => "Card read only",
+            _ if !self.ride_settled() => "Not during a ride\nTry after the ride",
             _ => {
                 self.leave_menus();
                 self.shot_due = true;
@@ -34,13 +34,13 @@ impl App {
         }
         let local = self.rec_time().0;
         match self.write_shot(b, screenshot::name(local).as_str(), fat::write::dos_time(local)) {
-            Ok(true) => self.notice("SCREENSHOT SAVED"),
-            Ok(false) => self.notice("SCREENSHOT: TRY AGAIN"), // one taken this second already
-            Err(fat::Error::Refused) => self.notice("CARD FULL: NO SCREENSHOT"),
-            Err(fat::Error::NotFound) => self.notice("NO SCREENSHOT FOLDER"),
+            Ok(true) => self.notice("Screenshot saved"),
+            Ok(false) => self.notice("Screenshot: try again"), // one taken this second already
+            Err(fat::Error::Refused) => self.notice("Card full: no screenshot"),
+            Err(fat::Error::NotFound) => self.notice("No screenshot folder"),
             Err(_) => {
                 self.fats_unsure(); // the next writes compare the FAT copies first
-                self.notice("SCREENSHOT NOT SAVED");
+                self.notice("Screenshot not saved");
             }
         }
     }

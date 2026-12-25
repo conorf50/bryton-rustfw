@@ -86,7 +86,7 @@ pub fn draw_today(c: &mut impl Canvas, card: Today) {
     }
     let (tx, tw) = (x + 6, w - 12);
     let grey = Style { fg: GREY, ..LABEL };
-    text::draw(c, &grey, tx, y + 3, Align::Left, "TODAY");
+    text::draw(c, &grey, tx, y + 3, Align::Left, "Today");
     match card {
         Today::Planned(name, length, prof, done) => {
             draw_done(c, done);
@@ -95,7 +95,7 @@ pub fn draw_today(c: &mut impl Canvas, card: Today) {
             draw_profile_bars(c, (x + 4, y + 46, h - 51), (w - 8) / prof.len().max(1) as u32, prof);
         }
         Today::Rest => {
-            text::draw(c, &grey, tx, y + 23, Align::Left, "REST DAY");
+            text::draw(c, &grey, tx, y + 23, Align::Left, "Rest day");
         }
         Today::Pending => {}
     }
@@ -117,7 +117,7 @@ pub fn draw_done(c: &mut impl Canvas, done: bool) {
     c.fill(x, y, w, h, BLACK);
     if done {
         draw_tick(c, x + 2, y + 2);
-        text::draw(c, &Style { fg: GREEN, ..LABEL }, x + 22, y + 1, Align::Left, "DONE");
+        text::draw(c, &Style { fg: GREEN, ..LABEL }, x + 22, y + 1, Align::Left, "Done");
     }
 }
 
@@ -285,9 +285,9 @@ pub fn draw_notif<'a>(
     draw_title(c, app);
     let grey = Style { fg: GREY, ..LABEL };
     // the time and MORE each in a box of their own, so neither wipes the other
-    let mw = grey.width("MORE");
+    let mw = grey.width("More");
     text::draw_in(c, &grey, 4, LIST_Y, W - 12 - mw, Align::Left, time);
-    text::draw_in(c, &grey, W - 4 - mw, LIST_Y, mw, Align::Right, if more { "MORE" } else { "" });
+    text::draw_in(c, &grey, W - 4 - mw, LIST_Y, mw, Align::Right, if more { "More" } else { "" });
     for (r, (line, head)) in lines.take(NOTIF_LINES).enumerate() {
         let style = Style { fg: if head { ACCENT } else { WHITE }, ..LABEL };
         text::draw_in(c, &style, 4, LIST_Y + LIST_ROW * (r as u32 + 1), W - 8, Align::Left, line);

@@ -144,7 +144,7 @@ fn pairs_reads_and_waits_to_be_taken_over() {
     let (label, value, _) = app
         .menu_row(Menu::Sensors, super::tests::row_in(&app, Menu::Sensors, Row::Sensor(Kind::Trainer as usize)))
         .unwrap();
-    assert_eq!((label.as_str(), value.as_str()), ("TRAINER", "CONNECTED"));
+    assert_eq!((label.as_str(), value.as_str()), ("TRAINER", "Connected"));
     let live = |app: &App, m| app.live.get(m);
     assert_eq!(
         [Metric::Power, Metric::Cadence, Metric::Speed].map(|m| live(&app, m)),
@@ -442,7 +442,7 @@ fn the_screen_changes_the_target_and_the_mode() {
     assert_eq!((sim.nordic.trainer.mode, sim.nordic.trainer.grade_x100), (0x33, -50));
     sim.save("trainer_screen_sim");
     super::tests::assert_consistent(&sim, &app);
-    // the touch buttons: "+" (twice), then "MODE"
+    // the touch buttons: "+" (twice), then "Mode"
     let (_, bx, by, bw, bh) = crate::ui::trainer::BUTTONS[1];
     for _ in 0..2 {
         app.input(&mut sim, Input::Touch(crate::touch::Gesture::Tap((bx + bw / 2) as u16, (by + bh / 2) as u16)));
@@ -559,7 +559,7 @@ fn a_chip_that_never_answers_an_ack_turns_the_control_off() {
     sim.nordic.ack_silent = true;
     run(&mut sim, &mut app, 3000);
     assert_eq!(app.rx.timeouts, 0, "the link watchdog does not count it");
-    assert!(app.notes.list[0].as_str().contains("TRAINER CONTROL FAILED"), "{:?}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().contains("Trainer control failed"), "{:?}", app.notes.list[0].as_str());
     app.open(Screen::Trainer);
     app.press(&mut sim, Press::Short(Key::Page));
     run(&mut sim, &mut app, 20_000);
@@ -722,7 +722,7 @@ fn riding_the_long_keys_on_the_trainer_screen() {
     run(&mut sim, &mut app, left);
     run(&mut sim, &mut app, 2600);
     assert_eq!(app.trainer_field(Field::TrainerMode).as_str(), "RES", "Start held: the next mode");
-    assert_eq!(app.notes.text.as_str(), "MODE RES", "named in the banner");
+    assert_eq!(app.notes.text.as_str(), "Mode RES", "named in the banner");
     assert_eq!(app.ride.state(), ride::State::Running, "not paused by its release");
     let left = 16_000 - sim.ms;
     run(&mut sim, &mut app, left);
@@ -730,7 +730,7 @@ fn riding_the_long_keys_on_the_trainer_screen() {
     assert_eq!(app.ride.lap_s(), 0, "a short Lap is a lap");
 }
 
-/// A refusal of another command page is not "NOT ACCEPTED" for the command in force.
+/// A refusal of another command page is not "Not accepted" for the command in force.
 #[test]
 fn not_accepted_is_for_the_command_in_force() {
     let (mut sim, mut app) = unit();
@@ -739,11 +739,11 @@ fn not_accepted_is_for_the_command_in_force() {
     app.press(&mut sim, Press::Short(Key::Page)); // ERG, taken over
     let status = |app: &App, what: &str| app.with_trainer_now(|n| n.status == what);
     app.trainer.reading.last_cmd = Some((0x30, 3)); // a resistance command refused earlier
-    assert!(!status(&app, "NOT ACCEPTED"), "the target power is not the one refused");
+    assert!(!status(&app, "Not accepted"), "the target power is not the one refused");
     app.trainer.reading.last_cmd = Some((0x31, 3));
-    assert!(status(&app, "NOT ACCEPTED"));
+    assert!(status(&app, "Not accepted"));
     app.trainer.reading.last_cmd = Some((0x31, 0));
-    assert!(!status(&app, "NOT ACCEPTED"));
+    assert!(!status(&app, "Not accepted"));
 }
 
 /// A course followed before the ride starts sends no grade (the course's first would be put on the trainer while the
@@ -832,22 +832,22 @@ fn tap(sim: &mut Sim, app: &mut App, b: Button) {
 #[test]
 fn a_spin_down_by_the_keys() {
     let (mut sim, mut app) = calibrating_unit();
-    assert_eq!(lines(&app).0, "CALIBRATE");
+    assert_eq!(lines(&app).0, "Calibrate");
     assert_eq!(app.with_trainer_now(|n| n.bottom), Bottom::Both);
     sim.save("trainer_cal_offer");
     let n = sim.nordic.trainer.got.len();
     app.press(&mut sim, Press::Long(Key::Start));
     run(&mut sim, &mut app, 2600);
     assert_eq!(sim.nordic.trainer.cal_requests, [0x80], "the spin-down, asked once");
-    assert_eq!(lines(&app), ("PEDAL TO 30 KM/H".into(), "SPEED NOW 27 KM/H".into()), "180 W is 7.56 m/s");
+    assert_eq!(lines(&app), ("Pedal to 30 km/h".into(), "Speed now 27 km/h".into()), "180 W is 7.56 m/s");
     assert_eq!(app.with_trainer_now(|n| n.bottom), Bottom::Cancel);
     sim.save("trainer_cal_speed");
     sim.nordic.trainer.rider_w = 230; // 9.66 m/s, past the target
     run(&mut sim, &mut app, 2000);
-    assert_eq!(lines(&app).0, "STOP PEDALLING");
+    assert_eq!(lines(&app).0, "Stop pedalling");
     sim.save("trainer_cal_coast");
     run(&mut sim, &mut app, 9000);
-    assert_eq!(lines(&app), ("CALIBRATED".into(), "SPIN-DOWN 2500 MS".into()));
+    assert_eq!(lines(&app), ("Calibrated".into(), "Spin-down 2500 ms".into()));
     assert_eq!(app.with_trainer_now(|n| n.bottom), Bottom::Both, "the result stays a while");
     sim.save("trainer_cal_done");
     let pages: Vec<u8> = sim.nordic.trainer.got[n..].iter().map(|p| p[0]).collect();
@@ -858,7 +858,7 @@ fn a_spin_down_by_the_keys() {
     assert_eq!(sim.nordic.trainer.status & 3, 0, "the trainer stopped asking");
     run(&mut sim, &mut app, 11_000);
     assert_eq!(app.trainer.cal(), crate::trainer::Cal::Idle);
-    assert_eq!((lines(&app).0.as_str(), app.with_trainer_now(|n| n.bottom)), ("OK", Bottom::ModeRamp));
+    assert_eq!((lines(&app).0.as_str(), app.with_trainer_now(|n| n.bottom)), ("Ok", Bottom::ModeRamp));
     super::tests::assert_consistent(&sim, &app);
 }
 
@@ -875,7 +875,7 @@ fn a_spin_down_by_touch_and_cancel() {
     run(&mut sim, &mut app, 1000);
     assert!(!app.trainer.calibrating());
     assert_eq!(sim.nordic.trainer.got[n..].iter().map(|p| p[0]).collect::<Vec<_>>(), [0x31], "the target again");
-    assert_eq!(lines(&app).0, "CALIBRATE", "the trainer still asks");
+    assert_eq!(lines(&app).0, "Calibrate", "the trainer still asks");
     tap(&mut sim, &mut app, Button::Mode);
     assert_eq!(app.trainer_field(Field::TrainerMode).as_str(), "RES");
 }
@@ -902,15 +902,15 @@ fn no_spin_down_while_riding() {
     assert_eq!(app.ride.state(), ride::State::Running);
     run(&mut sim, &mut app, 1500);
     app.press(&mut sim, Press::Long(Key::Start)); // riding, Start held is the mode (item 5), not a calibration
-    assert!(!app.notes.list[0].as_str().contains("STOP TO CALIBRATE"));
+    assert!(!app.notes.list[0].as_str().contains("Stop to calibrate"));
     tap(&mut sim, &mut app, Button::Calibrate);
-    assert!(app.notes.list[0].as_str().contains("STOP TO CALIBRATE"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().contains("Stop to calibrate"), "{}", app.notes.list[0].as_str());
     run(&mut sim, &mut app, 2000);
     assert!(sim.nordic.trainer.cal_requests.is_empty());
     assert!(!app.trainer.calibrating());
 }
 
-/// A trainer that never answers: the request is sent again every few seconds, then "NO ANSWER" after a minute, and the
+/// A trainer that never answers: the request is sent again every few seconds, then "No answer" after a minute, and the
 /// target is back.
 #[test]
 fn a_spin_down_nobody_answers() {
@@ -918,11 +918,11 @@ fn a_spin_down_nobody_answers() {
     sim.nordic.trainer.cal_mute = true;
     app.press(&mut sim, Press::Long(Key::Start));
     run(&mut sim, &mut app, 3000);
-    assert_eq!(lines(&app).0, "STARTING...");
+    assert_eq!(lines(&app).0, "Starting...");
     run(&mut sim, &mut app, 55_000);
     assert!(app.trainer.calibrating());
     run(&mut sim, &mut app, 6000);
-    assert_eq!(lines(&app).0, "NO ANSWER");
+    assert_eq!(lines(&app).0, "No answer");
     sim.save("trainer_cal_no_answer");
     let k = sim.nordic.trainer.cal_requests.len();
     assert!((14..=17).contains(&k), "again every 4 s: {k}");
@@ -939,13 +939,13 @@ fn a_failed_spin_down_can_be_tried_again() {
     sim.nordic.trainer.rider_w = 230;
     app.press(&mut sim, Press::Long(Key::Start));
     run(&mut sim, &mut app, 14_000);
-    assert_eq!(lines(&app).0, "FAILED: TRY AGAIN");
+    assert_eq!(lines(&app).0, "Failed: try again");
     assert_eq!(sim.nordic.trainer.status & 3, 2, "still asked for");
     sim.save("trainer_cal_failed");
     sim.nordic.trainer.cal_fails = false;
     tap(&mut sim, &mut app, Button::Calibrate);
     run(&mut sim, &mut app, 14_000);
-    assert_eq!(lines(&app).0, "CALIBRATED");
+    assert_eq!(lines(&app).0, "Calibrated");
     assert_eq!(sim.nordic.trainer.cal_requests, [0x80, 0x80]);
 }
 
@@ -982,7 +982,7 @@ fn the_trainer_screen_is_one_step_from_the_menu_and_the_fields() {
     app.press(&mut sim, Press::Long(Key::Page));
     assert_eq!(app.screen(), Screen::Menu(Menu::Main, 0));
     let label = |app: &App, i| app.menu_row(Menu::Main, i).map(|(l, ..)| l.as_str().to_string());
-    assert_eq!(label(&app, 3).as_deref(), Some("HISTORY"), "no TRAINER CONTROL in MAIN");
+    assert_eq!(label(&app, 3).as_deref(), Some("History"), "no TRAINER CONTROL in MAIN");
     assert_eq!(app.rows(Menu::Main), crate::menu::MAIN.len(), "nine rows, six shown");
     run(&mut sim, &mut app, 1000);
     super::tests::assert_consistent(&sim, &app);
@@ -1036,7 +1036,7 @@ fn the_trainer_screen_is_one_step_from_the_menu_and_the_fields() {
     sim.own_settings();
     let app = App::start(&mut sim, Some(KEY));
     assert_eq!(app.rows(Menu::Main), crate::menu::MAIN.len());
-    assert_eq!(label(&app, 3).as_deref(), Some("HISTORY"));
+    assert_eq!(label(&app, 3).as_deref(), Some("History"));
 }
 
 /// A trainer heard, the ride indoors (the profile chosen at Start, or set by hand): the map page (an arrow on black) is
@@ -1157,7 +1157,7 @@ fn the_profile_setting_is_kept() {
     assert_eq!(
         seen,
         [
-            ("AUTO".to_string(), 0xa7, true),
+            ("Auto".to_string(), 0xa7, true),
             ("ROAD".to_string(), 0xa8, true),
             ("INDOOR".to_string(), 0xa9, true),
             ("MTB".to_string(), 0xa7, true),
@@ -1374,7 +1374,7 @@ pub(super) fn pause_releases(sim: &mut Sim, app: &mut App, erg: fn(&Sim) -> bool
     app.press(sim, Press::Short(Key::Start)); // pause
     run(sim, app, 2000);
     assert!(free(sim) && !erg(sim), "paused: let go");
-    assert!(app.with_trainer_now(|n| n.status == "PAUSED: FREE"), "the trainer screen says so");
+    assert!(app.with_trainer_now(|n| n.status == "Paused: free"), "the trainer screen says so");
     app.press(sim, Press::Short(Key::Start)); // resume
     run(sim, app, 2000);
     assert!(erg(sim) && !free(sim), "resumed: the target again");
@@ -1468,7 +1468,7 @@ fn a_lost_answer_after_the_first_does_not_turn_the_control_off() {
     sim.nordic.ack_silent = false;
     run(&mut sim, &mut app, 2000);
     assert_eq!(sim.nordic.trainer.target_w, 110, "sent again");
-    assert!(app.notes.list.iter().all(|n| !n.as_str().contains("TRAINER CONTROL FAILED")));
+    assert!(app.notes.list.iter().all(|n| !n.as_str().contains("Trainer control failed")));
     app.press(&mut sim, Press::Short(Key::Page));
     run(&mut sim, &mut app, 1000);
     assert_eq!(sim.nordic.trainer.target_w, 115, "and the control goes on");
@@ -1617,7 +1617,7 @@ fn power_match_brings_the_meter_to_the_target() {
     assert!(sim.nordic.trainer.target_w >= 215, "the trainer was asked for {} W", sim.nordic.trainer.target_w);
     assert_eq!(app.field_text(Field::TrainerTarget).as_str(), "200 W", "the rider's target is shown");
     let pm = app.with_trainer_now(|n| n.pm.to_string());
-    assert!(pm.starts_with("PM+") && pm.ends_with('%'), "{pm}");
+    assert!(pm.starts_with("Pm+") && pm.ends_with('%'), "{pm}");
     assert!(
         crate::ui::LABEL.width("PM+15%") <= 74,
         "the field fits left of the source line: {}",
@@ -1713,7 +1713,7 @@ fn ride_a_course_from_the_workout_list() {
     let mut done = 0;
     for _ in 0..400 {
         run(&mut sim, &mut app, 10_000);
-        done += usize::from(app.notes.text.as_str().starts_with("DONE "));
+        done += usize::from(app.notes.text.as_str().starts_with("Done "));
     }
     assert!(done > 0, "DONE said: {:?}", app.notes.text.as_str());
     assert!(app.on_course().is_some_and(|(_, at)| at.along_m >= len));
@@ -1748,7 +1748,7 @@ fn ride_a_course_needs_a_trainer() {
     let mut app = App::start(&mut sim, None);
     app.set_course_memory(crate::storage::course_file::tests::memory());
     app.pick_course(&mut sim);
-    assert_eq!(app.notes.text.as_str(), "NEEDS TRAINER\nPAIR ONE: SENSORS");
+    assert_eq!(app.notes.text.as_str(), "Needs trainer\nPair one: Sensors");
     assert!(!matches!(app.screen(), Screen::Menu(Menu::Courses, _)));
 }
 
@@ -1772,7 +1772,7 @@ fn a_pause_and_a_dropout_leave_the_place() {
     let c = app.courses.as_deref().unwrap();
     assert!(!app.indoors() && c.base_m.is_none(), "back to ROAD, the virtual ride over");
     assert!(c.on.is_some() && at(&app) >= b && at(&app) < b + 100, "the place stays: {} from {b}", at(&app));
-    assert_ne!(app.notes.text.as_str(), "OFF COURSE");
+    assert_ne!(app.notes.text.as_str(), "Off course");
 }
 
 /// A course followed from COURSES (not RIDE A COURSE) is the GPS matcher's: no virtual base.
@@ -1829,7 +1829,7 @@ fn power_totals_go_on_after_a_reset() {
         sim.emmc.dead = false;
         run(&mut sim, &mut app, 10_000);
         let notes: Vec<_> = app.notes.list.iter().map(|n| n.as_str()).collect();
-        assert!(notes.iter().any(|n| n.ends_with("RIDE RESUMED")), "{late}: {notes:?}");
+        assert!(notes.iter().any(|n| n.ends_with("Ride resumed")), "{late}: {notes:?}");
         let back = app.power.kj();
         assert!(back <= kj && back + 11 >= kj, "{late}: {back} kJ of {kj}: at most a minute at 180 W lost");
         let tss_back = app.power.tss(app.settings.ftp).unwrap();
@@ -1848,7 +1848,7 @@ fn power_totals_go_on_after_a_reset() {
         let (kj_end, max, np) = (app.power.kj(), app.power.max(), app.power.np());
         save_ride(&mut sim, &mut app);
         run(&mut sim, &mut app, 2000);
-        assert!(app.notes.list[0].as_str().ends_with("RIDE SAVED"), "{late}: {}", app.notes.list[0].as_str());
+        assert!(app.notes.list[0].as_str().ends_with("Ride saved"), "{late}: {}", app.notes.list[0].as_str());
         let powers: Vec<u32> = records(&sim, name).iter().filter_map(|r| r.0.map(u32::from)).collect();
         let sum: u32 = powers.iter().sum();
         assert!(sum / 1000 >= kj_end && sum / 1000 <= kj_end + 1, "{late}: the file's {sum} J, the card's {kj_end} kJ");
@@ -1950,11 +1950,11 @@ fn edits_wait_for_a_late_card() {
     let mut app2 = App::start_with(&mut sim2, Some(KEY), Some([8, 7, 6, 5, 4, 3, 2, 1]));
     run(&mut sim2, &mut app2, 6000);
     assert!(!app2.settings_ready(&mut sim2));
-    assert!(app2.notes.text.as_str() == "SETTINGS NOT READ", "{}", app2.notes.text.as_str());
+    assert!(app2.notes.text.as_str() == "Settings not read", "{}", app2.notes.text.as_str());
     assert!(!app2.sensors_ready(&mut sim2));
-    assert!(app2.notes.text.as_str() == "SENSORS NOT READ", "{}", app2.notes.text.as_str());
+    assert!(app2.notes.text.as_str() == "Sensors not read", "{}", app2.notes.text.as_str());
     assert!(!app2.phone_ready(&mut sim2));
-    assert!(app2.notes.text.as_str() == "PHONE NOT READ", "{}", app2.notes.text.as_str());
+    assert!(app2.notes.text.as_str() == "Phone not read", "{}", app2.notes.text.as_str());
     sim2.emmc.dead = false;
     run(&mut sim2, &mut app2, 70_000);
     assert!(app2.settings_ready(&mut sim2) && app2.sensors_ready(&mut sim2) && app2.phone_ready(&mut sim2));
@@ -1987,7 +1987,7 @@ fn the_quick_panel_waits_for_a_late_card() {
     let (x, y, w, h) = crate::ui::quick::BRIGHT[1];
     app2.input(&mut sim2, Input::Touch(Gesture::Tap((x + w / 2) as u16, (y + h / 2) as u16)));
     assert_eq!(app2.settings.light_level, light, "refused while the file is unread");
-    assert_eq!(app2.notes.text.as_str(), "SETTINGS NOT READ");
+    assert_eq!(app2.notes.text.as_str(), "Settings not read");
     app2.cycle_wkt_avg(&mut sim2);
     assert_eq!(app2.settings.wkt_avg, avg);
     sim2.emmc.dead = false;

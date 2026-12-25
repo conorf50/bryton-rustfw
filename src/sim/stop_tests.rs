@@ -584,7 +584,7 @@ fn a_ride_wake_that_breaks_resets_once_and_stops_no_more() {
     app2.settings.auto_off = 0;
     let mut main2 = MainLoop::<SimLink>::new(<Sim as Board>::CPU_HZ, 80);
     until(&mut sim2, &mut app2, &mut main2, 3_000);
-    assert!(app2.notes.list[0].as_str().ends_with("RIDE RESUMED"), "{}", app2.notes.list[0].as_str());
+    assert!(app2.notes.list[0].as_str().ends_with("Ride resumed"), "{}", app2.notes.list[0].as_str());
     // it comes back paused, and moving starts it again by itself (any fault's resume: Ride::resumed)
     let t = sim2.ms + 30_000;
     while sim2.ms < t {

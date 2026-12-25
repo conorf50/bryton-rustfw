@@ -76,10 +76,10 @@ impl App {
     /// shows ([`App::step_courses`]).
     #[inline(never)]
     pub(crate) fn open_courses(&mut self, b: &mut impl Board) {
-        let Some(c) = self.courses.as_deref_mut() else { return self.say("NO COURSE\nSEND ONE FROM APP") };
+        let Some(c) = self.courses.as_deref_mut() else { return self.say("No course\nSend one from app") };
         c.ride_it = false;
         if c.open(&mut emmc::Volume(&mut self.emmc, b)).is_err() || c.list.is_empty() {
-            self.say("NO COURSE\nSEND ONE FROM APP");
+            self.say("No course\nSend one from app");
         }
         self.sort_courses();
         self.open(Screen::Menu(Menu::Courses, 0));
@@ -126,7 +126,7 @@ impl App {
         }
         c.base_m = None;
         c.load(k);
-        self.say("READING COURSE");
+        self.say("Reading course");
     }
 
     /// Backing out of COURSES ends a pending TRAINER COURSE: the next course followed is an ordinary one.
@@ -139,10 +139,10 @@ impl App {
     /// TRAINER COURSE (WORKOUTS): lists the courses; the one picked is ridden on the trainer ([`App::begin_virtual`]).
     pub(crate) fn pick_course(&mut self, b: &mut impl Board) {
         if !self.trainer_heard() {
-            return self.say("NEEDS TRAINER\nPAIR ONE: SENSORS");
+            return self.say("Needs trainer\nPair one: Sensors");
         }
         if self.workout_running() {
-            return self.say("WORKOUT RUNNING");
+            return self.say("Workout running");
         }
         self.open_courses(b);
         if let Some(c) = self.courses.as_deref_mut() {
@@ -181,9 +181,9 @@ impl App {
         c.at.off_m = Some(0);
         if before < len && c.at.along_m == len {
             let mut l = Line::<20>::new();
-            l.push_str("DONE ");
+            l.push_str("Done ");
             crate::push_trip(&mut l, len, false);
-            l.push_str(" KM ");
+            l.push_str(" km ");
             push_duration(&mut l, timer, false);
             self.say_as(l.as_str(), Banner::Ride);
             self.tones.play(&Self::STEP_TONE);
@@ -195,7 +195,7 @@ impl App {
         let Some(c) = self.courses.as_deref_mut().filter(|c| c.on.is_some()) else { return };
         (c.on, c.base_m) = (None, None);
         (self.map_view.zoom, self.map_view.centre, self.map_view.whole) = (None, None, false);
-        self.say("COURSE OFF");
+        self.say("Course off");
     }
 
     /// REVERSE COURSE: the course followed the other way (the rider is placed again by the next fix).
@@ -204,7 +204,7 @@ impl App {
         c.course.reverse();
         c.at = course::Tracker::new();
         (self.map_view.zoom, self.map_view.centre, self.map_view.whole) = (None, None, false);
-        self.say("COURSE REVERSED");
+        self.say("Course reversed");
     }
 
     /// BACK TO START: the ride's own track (the map's breadcrumb, already thinned) followed back as a course; it
@@ -213,18 +213,18 @@ impl App {
     pub(crate) fn back_to_start(&mut self) {
         let (Some(c), Some(o)) = (self.courses.as_deref_mut(), self.track.origin()) else { return };
         if self.track.points().len() < 2 {
-            return self.say("NO TRACK YET");
+            return self.say("No track yet");
         }
         c.cancel_load(); // a course still being read would be written over the way back
         c.on = None;
         c.course.from_plane(o, self.track.points().iter().rev().copied());
         if c.course.points().len() < 2 {
-            return self.say("NO TRACK YET");
+            return self.say("No track yet");
         }
         // no file behind it: a cluster no file has
         (c.on, c.at) = (Some(fat::File { cluster: 0, size: 0, dir: false }), course::Tracker::new());
         (self.map_view.zoom, self.map_view.centre, self.map_view.whole) = (None, None, false);
-        self.say("BACK TO START");
+        self.say("Back to start");
     }
 
     /// Bytes of course files read per pass: as much as the scan of stock's rides while no ride runs (about 40 ms
@@ -272,7 +272,7 @@ impl App {
         }
         match step {
             storage::course_file::Progress::Loaded(true) => {
-                self.say("COURSE ON");
+                self.say("Course on");
                 if self.courses.as_deref_mut().is_some_and(|c| core::mem::take(&mut c.ride_it)) {
                     self.begin_virtual();
                 }
@@ -287,7 +287,7 @@ impl App {
                 if let Some(c) = self.courses.as_deref_mut() {
                     c.ride_it = false;
                 }
-                self.say("NOT A COURSE")
+                self.say("Not a course")
             }
             _ => {}
         }
@@ -342,23 +342,23 @@ impl App {
         self.light.idle_ms = 0;
         match ev {
             course::Event::Off | course::Event::OffAgain => {
-                self.alarm("OFF COURSE");
+                self.alarm("Off course");
                 self.tones.play(&BEEP_ALERT);
             }
-            course::Event::Back => self.say("BACK ON COURSE"),
+            course::Event::Back => self.say("Back on course"),
             course::Event::End => {
                 let mut l = Line::<20>::new();
-                l.push_str("COURSE DONE ");
+                l.push_str("Course done ");
                 crate::push_trip(&mut l, self.courses.as_deref().map_or(0, |c| c.course.len_m()), false);
-                l.push_str(" KM");
+                l.push_str(" km");
                 self.say_as(l.as_str(), Banner::Ride);
                 self.tones.play(&Self::STEP_TONE);
             }
             course::Event::Climb(k) => {
                 let mut l = Line::<20>::new();
-                l.push_str("CLIMB ");
+                l.push_str("Climb ");
                 crate::push_trip(&mut l, k.len_m, false);
-                l.push_str(" KM ");
+                l.push_str(" km ");
                 l.push_u32(k.grade_x10().div_ceil(10).max(1));
                 l.push_str("%");
                 self.say_as(l.as_str(), Banner::Ride);
@@ -370,13 +370,13 @@ impl App {
                 l.push_str(" ");
                 l.push_str(c.turn.word());
                 if d == 0 {
-                    l.push_str(" NOW");
+                    l.push_str(" now");
                     self.tones.play(&Self::TURN_TONES);
                 } else {
                     // to the nearest 50 m, as a voice would say it
                     l.push_str(" ");
                     l.push_u32((d + 25) / 50 * 50);
-                    l.push_str(" M");
+                    l.push_str(" m");
                     self.tones.play(&Self::CUE_TONES);
                 }
                 self.say_as(l.as_str(), if d == 0 { Banner::Now } else { Banner::Cue });
@@ -424,7 +424,7 @@ impl App {
                     push_dist(&mut l, m);
                 }
                 // no turn left before the end: said, not "--" as off course
-                None if c.cues_done(at) => l.push_str("END"),
+                None if c.cues_done(at) => l.push_str("End"),
                 None => l.push_str("--"),
             },
             (Field::ToGo, _) => crate::push_trip(&mut l, c.len_m().saturating_sub(d), false),
@@ -483,7 +483,7 @@ impl App {
         crate::push_trip(&mut d, places::dist_bearing(from, start).0.saturating_add(50), false);
         l.push_str(" ");
         l.push_str(d.as_str());
-        l.push_str(" AWAY");
+        l.push_str(" away");
         // a same-name course's " GPX" or " #2" after its length leaves no room: the length alone, as before
         if l.as_str().len() > 16 {
             l = Line::new();
@@ -503,7 +503,7 @@ impl App {
                 // the distance with its unit stays whole, at the right (the owner's choice); the name is cut to the room
                 // left (menu_label_w), so a long course name loses its end, never its length
                 crate::push_trip(value, m.saturating_add(50), false); // to the nearest 100 m
-                value.push_str(" KM");
+                value.push_str(" km");
             }
             None => value.push_str("--"),
         }

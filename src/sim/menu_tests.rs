@@ -182,7 +182,7 @@ fn keeps_the_paired_sensor_until_forgotten() {
     let closes = |sim: &Sim| sim.nordic.got.iter().filter(|p| p[..2] == [6, 0xc5]).count();
     assert_eq!(closes(&sim), 1, "closed and opened for it again");
     assert_eq!(sim.backup[Kind::Hr.backup()], STRAP.to_word(), "still paired");
-    assert_eq!(app.notes.text.as_str(), "SEARCHING AGAIN\nSTART: FORGET");
+    assert_eq!(app.notes.text.as_str(), "Searching again\nStart: forget");
     assert_eq!(app.menu_row(Menu::Sensors, 0).unwrap().1.as_str(), "SURE?");
     run(&mut sim, &mut app, 200);
     assert_consistent(&sim, &app);
@@ -526,7 +526,7 @@ fn menu_tree_reaches_everything() {
             // COURSES and PLACES without a card: said, not opened
             let said = (m, app.notes.text.as_str());
             assert!(
-                matches!(said, (Menu::Courses, "NO COURSE\nSEND ONE FROM APP") | (Menu::Places, "PLACES NOT READ")),
+                matches!(said, (Menu::Courses, "No course\nSend one from app") | (Menu::Places, "PLACES NOT READ")),
                 "{said:?}"
             );
             while app.screen() != Screen::Main {
@@ -546,7 +546,7 @@ fn menu_tree_reaches_everything() {
         assert_consistent(&sim, &app);
         let mut title = Line::<16>::new();
         title.push_str(match m {
-            Menu::Page(OVERVIEW) => "OVERVIEW",
+            Menu::Page(OVERVIEW) => "Overview",
             Menu::Main => "MAIN",
             _ => menu_title(m),
         });
@@ -606,7 +606,7 @@ fn ride_menu() {
     assert_eq!(app.screen(), Screen::Ride(0));
     hold_page(&mut sim, &mut app);
     assert_eq!(app.screen(), Screen::Menu(Menu::Ride(0), 0));
-    let base = ["PAUSE", "END RIDE", "COURSES", "WORKOUTS", "SENSORS", "BRIGHTNESS", "INDOOR", "MAIN MENU"];
+    let base = ["Pause", "End ride", "Courses", "Workouts", "Sensors", "Brightness", "Indoor", "Main menu"];
     assert_eq!(
         labels(&app),
         base,
@@ -639,7 +639,7 @@ fn ride_menu() {
     hold_page(&mut sim, &mut app);
     app.press(&mut sim, Press::Short(Key::Start));
     assert_eq!((app.ride.state(), app.screen()), (ride::State::Paused, Screen::Menu(Menu::Ride(0), 0)));
-    assert_eq!(labels(&app)[0], "RESUME");
+    assert_eq!(labels(&app)[0], "Resume");
     run(&mut sim, &mut app, 1100);
     assert_consistent(&sim, &app);
     sim.save("ride_menu_paused");
@@ -656,7 +656,7 @@ fn ride_menu() {
     let step = |app: &App| app.plan.player.as_ref().and_then(|p| p.step(app.plan.steps()));
     assert_eq!(step(&app), Some(0));
     hold_page(&mut sim, &mut app);
-    assert_eq!(labels(&app)[2], "WORKOUT");
+    assert_eq!(labels(&app)[2], "Workout");
     run(&mut sim, &mut app, 1100);
     assert_consistent(&sim, &app);
     sim.save("ride_menu_workout");
@@ -671,11 +671,11 @@ fn ride_menu() {
     hold_page(&mut sim, &mut app);
     to_row(&mut sim, &mut app, Row::Ride(RideRow::StopWorkout));
     app.press(&mut sim, Press::Short(Key::Start));
-    assert!(app.notes.text.as_str().starts_with("STOP "), "asks first: {:?}", app.notes.text.as_str());
+    assert!(app.notes.text.as_str().starts_with("Stop "), "asks first: {:?}", app.notes.text.as_str());
     app.press(&mut sim, Press::Short(Key::Start));
     assert_eq!(
         (app.plan.player.is_none(), app.screen(), app.notes.text.as_str()),
-        (true, Screen::Ride(0), "WORKOUT STOPPED")
+        (true, Screen::Ride(0), "Workout stopped")
     );
     assert_eq!(app.ride.state(), ride::State::Running, "the ride goes on");
 
@@ -689,19 +689,19 @@ fn ride_menu() {
     }
     app.press(&mut sim, Press::Short(Key::Start));
     run(&mut sim, &mut app, 1000);
-    assert_eq!((app.screen(), app.notes.text.as_str()), (Screen::Ride(COURSE), "COURSE ON"));
+    assert_eq!((app.screen(), app.notes.text.as_str()), (Screen::Ride(COURSE), "Course on"));
     hold_page(&mut sim, &mut app);
     assert_eq!(app.screen(), Screen::Menu(Menu::Ride(COURSE), 0));
     assert_eq!(
         labels(&app),
-        ["PAUSE", "END RIDE", "COURSE", "COURSES", "WORKOUTS", "SENSORS", "BRIGHTNESS", "INDOOR", "MAIN MENU"]
+        ["Pause", "End ride", "Course", "Courses", "Workouts", "Sensors", "Brightness", "Indoor", "Main menu"]
     );
     to_row(&mut sim, &mut app, Row::Ride(RideRow::StopCourse));
     app.press(&mut sim, Press::Short(Key::Start));
-    assert!(app.notes.text.as_str().starts_with("STOP "), "asks first: {:?}", app.notes.text.as_str());
+    assert!(app.notes.text.as_str().starts_with("Stop "), "asks first: {:?}", app.notes.text.as_str());
     app.press(&mut sim, Press::Short(Key::Start));
     assert!(app.courses.as_deref().unwrap().on.is_none(), "not followed");
-    assert_eq!((app.screen(), app.notes.text.as_str()), (Screen::Ride(0), "COURSE OFF"), "its page gone: the first");
+    assert_eq!((app.screen(), app.notes.text.as_str()), (Screen::Ride(0), "Course off"), "its page gone: the first");
     run(&mut sim, &mut app, 200);
     assert_consistent(&sim, &app);
 
@@ -799,7 +799,7 @@ fn last_screen_of_system_is_full() {
     for slot in 0..ui::MENU_ROWS {
         assert!(app.menu_row(Menu::System, first + slot).is_some(), "slot {slot} is empty");
     }
-    let bottom = app.menu_row(Menu::System, first + ui::MENU_ROWS - 1).map(|r| r.0.as_str() == "BATT SAVER");
+    let bottom = app.menu_row(Menu::System, first + ui::MENU_ROWS - 1).map(|r| r.0.as_str() == "Batt saver");
     assert_eq!(bottom, Some(true));
 }
 
@@ -999,9 +999,9 @@ fn a_tap_on_the_row_confirms_the_found_device() {
 #[test]
 fn the_found_banner_fits_with_the_longest_kind_and_number() {
     let (sim, app) = searching_unit(65535, 3);
-    assert_eq!(app.notes.text.as_str(), "SPD+CAD 65535 FOUND\nSTART: PAIR");
+    assert_eq!(app.notes.text.as_str(), "SPD+CAD 65535 found\nStart: pair");
     let l = app.notes.list[0].as_str();
-    assert!(l.ends_with("START: PAIR"), "{l}");
+    assert!(l.ends_with("Start: pair"), "{l}");
     sim.save("sensor_found_banner");
 }
 

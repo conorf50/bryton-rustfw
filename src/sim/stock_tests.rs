@@ -163,23 +163,23 @@ fn stock_data_menu() {
     assert_eq!(app.settings.ftp, 265);
     assert_eq!(value(&app, at(S::EstFtp)), std::format!(">={} W CP", cp.cp));
     assert_eq!(value(&app, at(S::ApplyFtp)), "--");
-    assert_eq!(value(&app, at(S::Model)), "SETTINGS", "CP under the FTP setting");
+    assert_eq!(value(&app, at(S::Model)), "Settings", "CP under the FTP setting");
     assert_eq!(value(&app, at(S::Hrvt1)), "--", "no full copy on this volume");
-    assert_eq!(value(&app, at(S::HrvRides)), "0/0 OF 0");
+    assert_eq!(value(&app, at(S::HrvRides)), "0/0 of 0");
     app.settings.ftp = 200; // a setting under what the bests show
     assert_eq!(value(&app, at(S::EstFtp)), std::format!("{} W CP", cp.cp));
     assert_eq!(value(&app, at(S::ApplyFtp)), std::format!("{} W", (cp.cp + 2) / 5 * 5));
-    assert_eq!(value(&app, at(S::Model)), "CP FIT");
+    assert_eq!(value(&app, at(S::Model)), "CP fit");
 
     // estimates only raise the settings: a CP just under the FTP setting keeps the settings' pair, and a W'
     // setting above the fit's is not offered (and not lowered)
     app.settings.ftp = cp.cp + 3;
-    assert_eq!(value(&app, at(S::Model)), "SETTINGS", "CP under the FTP setting");
+    assert_eq!(value(&app, at(S::Model)), "Settings", "CP under the FTP setting");
     app.settings.ftp = 200;
     app.settings.wprime_j = *menu::WPRIME_RANGE.end();
     assert_eq!(value(&app, at(S::ApplyWPrime)), "--", "the fit's W' is under the setting");
     app.settings.wprime_j = (cp.w_prime as u16).saturating_sub(5000).max(*menu::WPRIME_RANGE.start());
-    assert!(value(&app, at(S::ApplyWPrime)).ends_with(" KJ"), "above the setting: offered");
+    assert!(value(&app, at(S::ApplyWPrime)).ends_with(" kJ"), "above the setting: offered");
     app.settings.wprime_j = *menu::WPRIME_RANGE.start(); // under the fit's, so APPLY W' has something to apply
 
     // APPLY FTP, then APPLY W': asked, then the estimate into the setting, saved
@@ -212,7 +212,7 @@ fn stock_data_menu() {
     assert_eq!((p[0].cells(), &p[0].fields[..4]), (4, &[Power, Hr, Cadence, Speed][..]));
     assert_eq!((p[1].cells(), &p[1].fields[..2]), (2, &[Dist, Timer][..]), "ActBike=1: Bike2");
     assert_eq!((app.settings.weight_kg, app.settings.wprime_j), (73, 21_000), "72.5 kg rounded, W' in J");
-    assert!(app.notes.list[0].as_str().ends_with("IMPORTED 8"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Imported 8"), "{}", app.notes.list[0].as_str());
     assert_eq!(Settings::from_word(sim.backup[WHEEL_BKP]).ftp, 265, "kept");
 }
 
@@ -267,13 +267,13 @@ fn ride_model_latched_at_start() {
         let i = menu::FITNESS.iter().position(|&x| x == r).unwrap();
         std::string::String::from(app.menu_row(Menu::Stock, i).unwrap().1.as_str())
     };
-    assert_eq!(value(&app, menu::StockRow::Model), "SETTINGS", "the ride's");
+    assert_eq!(value(&app, menu::StockRow::Model), "Settings", "the ride's");
     app.start_pause(); // pause
     app.end_ride();
     assert_eq!(app.ride.state(), ride::State::Idle);
     let want = (fit.cp, fit.w_prime as u16);
     assert_eq!(app.cp_model(), want, "between rides: what a ride would take now");
-    assert_eq!(value(&app, menu::StockRow::Model), "CP FIT");
+    assert_eq!(value(&app, menu::StockRow::Model), "CP fit");
     run(&mut sim, &mut app, 3000);
     app.start_pause(); // the next ride
     assert_eq!(app.cp_model(), want);
@@ -350,7 +350,7 @@ fn first_start_imports_stock_settings() {
     assert_eq!((p[0].cells(), &p[0].fields[..4]), (4, &[Power, Hr, Cadence, Speed][..]));
     assert_eq!((p[1].cells(), &p[1].fields[..2]), (2, &[Dist, Timer][..]), "ActBike=1: Bike2");
     assert_eq!(p[2], crate::DEFAULT_PAGES[2].into(), "stock had two data pages: the third as it was");
-    assert!(app.notes.list[0].as_str().ends_with("IMPORTED 8"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Imported 8"), "{}", app.notes.list[0].as_str());
     assert_eq!(sim.backup[Kind::Hr.backup()], crate::nrf::SensorId { device: 1234, trans: 0 }.to_word());
     assert_eq!(Settings::from_word(sim.backup[WHEEL_BKP]).ftp, 265, "kept");
     sim.save("first_start");
@@ -435,8 +435,8 @@ fn ride_history() {
     }
     run(&mut sim, &mut app, 1000);
     let rows: Vec<_> = (1..6).map(|i| row(&app, i)).collect();
-    assert_eq!(row(&app, 0).unwrap(), "FITNESS >", "first, what the rides give");
-    let want = ["22/10 10:00 5.0 KM", "20/10 08:00 14.4 KM", "01/10 07:00 12.0 KM", "15/03 09:00 6.0 KM"];
+    assert_eq!(row(&app, 0).unwrap(), "Fitness >", "first, what the rides give");
+    let want = ["22/10 10:00 5.0 km", "20/10 08:00 14.4 km", "01/10 07:00 12.0 km", "15/03 09:00 6.0 km"];
     assert_eq!(rows, want.map(|r| Some(r.into())).into_iter().chain([None]).collect::<Vec<_>>(), "newest first");
     assert_consistent(&sim, &app);
     sim.save("history_list");
@@ -445,7 +445,7 @@ fn ride_history() {
     app.press(&mut sim, Press::Short(Key::Page));
     let (cmds0, t0) = (sim.emmc.cmds.len(), sim.ms);
     app.press(&mut sim, Press::Short(Key::Start));
-    assert_eq!(app.notes.text.as_str(), "READING RIDE");
+    assert_eq!(app.notes.text.as_str(), "Reading ride");
     while app.screen() != Screen::Past {
         run(&mut sim, &mut app, u64::from(POLL_MS));
         assert!(sim.ms - t0 < 5000, "the card opens");
@@ -466,19 +466,19 @@ fn ride_history() {
     let np = p.np().unwrap();
     let tss = crate::power::tss(1800, np, app.settings.ftp);
     let card = app.past.card;
-    assert_eq!(card.title.as_str(), "20 OCT 08:00");
+    assert_eq!(card.title.as_str(), "20 Oct 08:00");
     let stats: Vec<_> = card.stats.iter().map(|(l, v)| std::format!("{l} {}", v.as_str())).collect();
     let want = [
-        "TIME 0:30".into(),
-        "DIST KM 14.4".into(),
-        "AVG KM/H 28.8".into(),
-        "ASC M 80".into(),
+        "Time 0:30".into(),
+        "Dist km 14.4".into(),
+        "Avg km/h 28.8".into(),
+        "Asc m 80".into(),
         std::format!("NP W {np}"),
-        "AVG W 260".into(),
-        "AVG HR 140".into(),
-        "MAX HR 140".into(),
+        "Avg W 260".into(),
+        "Avg HR 140".into(),
+        "Max HR 140".into(),
         std::format!("TSS {tss}"),
-        "KJ 468".into(),
+        "kJ 468".into(),
     ];
     assert_eq!(stats, want);
     assert!(app.past.track.points().len() > 100, "the loop's track");
@@ -496,7 +496,7 @@ fn ride_history() {
     app.press(&mut sim, Press::Short(Key::Lap));
     app.press(&mut sim, Press::Short(Key::Start));
     run(&mut sim, &mut app, 500);
-    assert_eq!((app.screen(), app.past.card.title.as_str()), (Screen::Past, "22 OCT 10:00"));
+    assert_eq!((app.screen(), app.past.card.title.as_str()), (Screen::Past, "22 Oct 10:00"));
     assert!(app.past.track.points().is_empty());
     run(&mut sim, &mut app, 200);
     assert_consistent(&sim, &app);
@@ -560,7 +560,7 @@ fn delete_rides() {
     assert!(file(&sim.emmc.image, "Activities/261020080000.fit").is_some(), "and deletes nothing");
     open_card(&mut sim, &mut app, 2);
     app.press(&mut sim, Press::Long(Key::Start));
-    assert_eq!(app.notes.text.as_str(), "DELETE RIDE?\nSTART: YES BACK: NO");
+    assert_eq!(app.notes.text.as_str(), "Delete ride?\nStart: yes Back: no");
     assert_eq!(app.menu.confirm, Some(PAST_DELETE));
     app.press(&mut sim, Press::Short(Key::Lap));
     app.press(&mut sim, Press::Short(Key::Back)); // the banner, then (nothing asked) the list
@@ -573,7 +573,7 @@ fn delete_rides() {
     );
     app.press(&mut sim, Press::Short(Key::Start));
     assert_eq!(app.screen(), Screen::Menu(Menu::History, 2), "back to the list, in its place");
-    assert_eq!(app.notes.text.as_str(), "RIDE DELETED");
+    assert_eq!(app.notes.text.as_str(), "Ride deleted");
     let img = &sim.emmc.image;
     assert_eq!(file(img, "Activities/261020080000.fit"), None);
     assert_eq!(file(img, "Rustfw/Activities/261020080000.fit"), None);
@@ -581,7 +581,7 @@ fn delete_rides() {
     assert_eq!(file(img, "Rustfw/Deleted/Full/261020080000.fit"), Some(full), "the full copy too");
     assert_eq!(crate::fat::write::tests::fsck(img), Ok(0));
     let rows: Vec<_> = (1..5).map(|i| row(&app, i)).collect();
-    let want = ["22/10 10:00 5.0 KM", "01/10 07:00 12.0 KM", "15/03 09:00 6.0 KM"];
+    let want = ["22/10 10:00 5.0 km", "01/10 07:00 12.0 km", "15/03 09:00 6.0 km"];
     assert_eq!(rows, want.map(|r| Some(r.into())).into_iter().chain([None]).collect::<Vec<_>>(), "at once");
     let all = app.stock.out.all;
     assert_eq!((all.rides, all.dist_m, all.time_s), (all0.rides - 1, all0.dist_m - 14_400, all0.time_s - 1800));
@@ -611,19 +611,19 @@ fn delete_rides() {
     assert_eq!(app.screen(), Screen::Menu(Menu::History, 1));
     assert!(file(&sim.emmc.image, "Rustfw/Deleted/261022100000-1.fit").is_some_and(|f| !f.is_empty()));
     assert_eq!(file(&sim.emmc.image, "Rustfw/Deleted/261022100000.fit"), Some(Vec::new()), "the other kept");
-    assert_eq!(row(&app, 1).unwrap(), "01/10 07:00 12.0 KM");
+    assert_eq!(row(&app, 1).unwrap(), "01/10 07:00 12.0 km");
 
     // refused during a ride, and with a ride waiting to be resumed or saved
     open_card(&mut sim, &mut app, 1);
     let ev = app.ride.start_pause();
     app.recorder(ev);
     app.press(&mut sim, Press::Long(Key::Start));
-    assert_eq!(app.notes.text.as_str(), "NOT DURING A RIDE\nTRY AFTER THE RIDE");
+    assert_eq!(app.notes.text.as_str(), "Not during a ride\nTry after the ride");
     assert_eq!(app.screen(), Screen::Past);
     app.ride = crate::ride::Ride::default();
     app.rec.resume_pending = true;
     app.press(&mut sim, Press::Long(Key::Start));
-    assert_eq!(app.notes.text.as_str(), "NOT DURING A RIDE\nTRY AFTER THE RIDE", "a ride waiting");
+    assert_eq!(app.notes.text.as_str(), "Not during a ride\nTry after the ride", "a ride waiting");
     assert!(file(&sim.emmc.image, "Activities/261001070000.fit").is_some());
     assert_eq!(crate::fat::write::tests::fsck(&sim.emmc.image), Ok(0));
 }
@@ -671,7 +671,7 @@ fn a_cut_delete_whose_finish_fails_is_tried_again() {
 }
 
 /// The review of 2026-11-01: DELETE on a full card whose `\Rustfw\Deleted` needs a cluster for the name: refused
-/// before any entry changes, said "CARD FULL" (not DELETE FAILED), the ride still in `\Activities`, nothing left to
+/// before any entry changes, said "Card full" (not DELETE FAILED), the ride still in `\Activities`, nothing left to
 /// finish (`trash_check` not set for nothing).
 #[test]
 fn delete_on_a_full_card_says_so() {
@@ -703,7 +703,7 @@ fn delete_on_a_full_card_says_so() {
     assert_eq!(app.screen(), Screen::Past);
     app.press(&mut sim, Press::Long(Key::Start));
     app.press(&mut sim, Press::Short(Key::Start));
-    assert_eq!(app.notes.text.as_str(), "CARD FULL");
+    assert_eq!(app.notes.text.as_str(), "Card full");
     assert!(!app.trash_check, "nothing to finish");
     assert_eq!(crate::fat::write::tests::fsck(&sim.emmc.image), Ok(0));
     assert!(file(&sim.emmc.image, "Activities/261020080000.fit").is_some());
@@ -711,7 +711,7 @@ fn delete_on_a_full_card_says_so() {
 
 /// The Opus review of trash.rs, 3: DELETE of a ride whose earlier delete was left pending and which a computer then
 /// moved into `\Backup`: the move is not done (two names on one chain), the record done, and the ride is not
-/// deleted: its own notice (not "RIDE DELETED", not "CARD FULL"), HISTORY and the totals keep it (it dropped them,
+/// deleted: its own notice (not "Ride deleted", not "Card full"), HISTORY and the totals keep it (it dropped them,
 /// and the next scan brought it back).
 #[test]
 fn delete_of_a_ride_a_computer_moved_says_so() {
@@ -735,7 +735,7 @@ fn delete_of_a_ride_a_computer_moved_says_so() {
     assert_eq!(app.screen(), Screen::Menu(Menu::History, 2));
     let row = |app: &App| app.menu_row(Menu::History, 2).map(|(l, v, _)| std::format!("{} {}", l.as_str(), v.as_str()));
     let (row0, all0) = (row(&app), app.stock.out.all);
-    assert_eq!(row0.as_deref(), Some("20/10 08:00 14.4 KM"));
+    assert_eq!(row0.as_deref(), Some("20/10 08:00 14.4 km"));
     app.press(&mut sim, Press::Short(Key::Start));
     for _ in 0..100 {
         run(&mut sim, &mut app, u64::from(POLL_MS));
@@ -755,7 +755,7 @@ fn delete_of_a_ride_a_computer_moved_says_so() {
     sim.emmc.image = d.0;
     app.press(&mut sim, Press::Long(Key::Start));
     app.press(&mut sim, Press::Short(Key::Start));
-    assert_eq!(app.notes.text.as_str(), "RIDE MOVED BY PC");
+    assert_eq!(app.notes.text.as_str(), "Ride moved by PC");
     run(&mut sim, &mut app, u64::from(POLL_MS)); // the banner drawn
     sim.save("past_delete_moved");
     let img = &sim.emmc.image;
@@ -792,7 +792,7 @@ fn delete_past_the_cache() {
     assert_eq!(app.screen(), Screen::Menu(Menu::History, 1));
     let row = |app: &App| app.menu_row(Menu::History, 1).map(|(l, v, _)| std::format!("{} {}", l.as_str(), v.as_str()));
     let (first, all0) = (row(&app), app.stock.out.all);
-    assert_eq!(first.as_deref(), Some("22/10 10:00 5.0 KM"));
+    assert_eq!(first.as_deref(), Some("22/10 10:00 5.0 km"));
     app.press(&mut sim, Press::Short(Key::Start)); // row 1: the newest ride's card
     for _ in 0..100 {
         run(&mut sim, &mut app, u64::from(POLL_MS));
@@ -803,13 +803,13 @@ fn delete_past_the_cache() {
     assert_eq!(app.screen(), Screen::Past);
     app.press(&mut sim, Press::Long(Key::Start));
     app.press(&mut sim, Press::Short(Key::Start));
-    assert_eq!(app.notes.text.as_str(), "RIDE DELETED");
+    assert_eq!(app.notes.text.as_str(), "Ride deleted");
     assert_eq!(app.stock.status(), crate::stock::Status::Running, "rides past the cache: read again");
-    assert_eq!(row(&app).as_deref(), Some("20/10 08:00 14.4 KM"), "gone from the list at once");
+    assert_eq!(row(&app).as_deref(), Some("20/10 08:00 14.4 km"), "gone from the list at once");
     while app.stock.status() == crate::stock::Status::Running {
         run(&mut sim, &mut app, u64::from(POLL_MS));
         assert!(sim.ms < 1_200_000);
     }
-    assert_eq!(row(&app).as_deref(), Some("20/10 08:00 14.4 KM"));
+    assert_eq!(row(&app).as_deref(), Some("20/10 08:00 14.4 km"));
     assert_eq!((app.stock.out.all.rides, app.stock.out.all.dist_m), (all0.rides - 1, all0.dist_m - 5000));
 }

@@ -70,10 +70,10 @@ fn effort_label(e: Effort) -> &'static str {
         Effort::Kom => "KOM",
         Effort::Qom => "QOM",
         Effort::Pr => "PR",
-        Effort::Carrot => "CARROT",
-        Effort::Wolf => "WOLF",
-        Effort::Recent => "RECENT",
-        Effort::Best5 => "BEST OF 5",
+        Effort::Carrot => "Carrot",
+        Effort::Wolf => "Wolf",
+        Effort::Recent => "Recent",
+        Effort::Best5 => "Best of 5",
     }
 }
 
@@ -129,29 +129,29 @@ impl App {
             h.keep = n.delta_s.is_some_and(|d| d.abs() <= 2);
             match n.target {
                 Some(e) => {
-                    h.sub.push_str("VS ");
+                    h.sub.push_str("Vs ");
                     h.sub.push_str(effort_label(e));
                 }
-                None => h.sub.push_str("NO TARGET"),
+                None => h.sub.push_str("No target"),
             }
             return Some(h);
         }
         let n = self.climb_view()?;
         let k = &n.climb;
-        h.top.push_str("CLIMB ");
+        h.top.push_str("Climb ");
         crate::push_trip(&mut h.top, k.len_m, false);
-        h.top.push_str(" KM ");
+        h.top.push_str(" km ");
         h.top.push_u32(k.grade_x10().div_ceil(10).max(1));
         h.top.push_str("%");
         // the gain still to climb, in whole metres (the profile is in dm); the time to the top is the gauge's title
         match (self.climb_alt(&n, n.climb.end_m()), self.climb_alt(&n, n.along.max(n.climb.start_m))) {
             (Some(top), Some(here)) => {
                 h.big.push_u32(((top - here) / 10).max(0) as u32);
-                h.big.push_str(" M");
+                h.big.push_str(" m");
             }
             _ => h.big.push_str("--"),
         }
-        h.sub.push_str("GAIN LEFT");
+        h.sub.push_str("Gain left");
         // the grade under the rider (100 m round it, as the profile's bars do), in the profile's colour
         let (g0, g1) = (n.along.saturating_sub(50).max(k.start_m), n.along.saturating_add(50).min(k.end_m()));
         if let (Some(a), Some(b)) = (self.climb_alt(&n, g0), self.climb_alt(&n, g1)) {
@@ -205,12 +205,12 @@ impl App {
                 Event::Approach(id) => self.seg_ui.announce = Some(id),
                 Event::Lost(_) => {
                     let mut l = Line::new();
-                    l.push_str("SEGMENT LOST");
+                    l.push_str("Segment lost");
                     said[0] = Some((l, Banner::Ride));
                 }
                 Event::Finish { id, elapsed_s, deltas } => {
                     let mut l = Line::new();
-                    l.push_str("SEGMENT ");
+                    l.push_str("Segment ");
                     l.push_str(ui::segment::time_text(elapsed_s).as_str());
                     if let Some(d) = finish_delta(deltas) {
                         l.push_str(" ");
@@ -327,9 +327,9 @@ impl App {
         if let Some(h) = announce.and_then(|id| Segments::header(&mut d, id)) {
             let mut l = Line::<40>::new();
             let name: &[u8] = h.name();
-            l.push_str("SEGMENT ");
+            l.push_str("Segment ");
             l.push_str(ascii(name.get(..name.len().min(24)).unwrap_or(&[])));
-            l.push_str(" 300 M");
+            l.push_str(" 300 m");
             line = Some(l);
         }
         if let Some(w) = refill {
@@ -367,7 +367,7 @@ impl App {
                 value.push_u32(r.dist_m / 1000);
                 value.push_str(".");
                 value.push_u32(r.dist_m % 1000 / 100);
-                value.push_str(" KM");
+                value.push_str(" km");
                 // the label gets what the value leaves (12 px a character, 200 px a row)
                 super::fields::push_cut(label, ascii(r.name.get(..n)?), 200 / 12 - value.as_str().len());
             }

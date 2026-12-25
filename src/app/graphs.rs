@@ -106,11 +106,11 @@ pub(crate) fn graph_field(plot: ride::Plot) -> Field {
 fn graph_title(plot: ride::Plot) -> &'static str {
     use ride::Plot;
     match plot {
-        Plot::Power => "POWER W",
+        Plot::Power => "Power W",
         Plot::Hr => "HR",
-        Plot::Wbal => "W'BAL KJ",
-        Plot::Dfa => "DFA A1",
-        Plot::Alt => "ELEV M",
+        Plot::Wbal => "W'BAL kJ",
+        Plot::Dfa => "DFA a1",
+        Plot::Alt => "Elev m",
     }
 }
 
@@ -176,8 +176,8 @@ impl App {
     /// Draws `g`'s figures ([`App::graph_stats`]) in box `bx`, only those that differ from `old`'s (all: None).
     fn draw_graph_stats(&self, c: &mut impl Canvas, bx: (u32, u32, u32, u32), g: GraphShown, old: Option<GraphShown>) {
         let names = match g.plot {
-            ride::Plot::Power => ["AVG", "NP"],
-            ride::Plot::Hr => ["AVG", "MAX"],
+            ride::Plot::Power => ["Avg", "NP"],
+            ride::Plot::Hr => ["Avg", "Max"],
             _ => return,
         };
         let text = |stats: [Option<u16>; 2]| {
@@ -289,11 +289,11 @@ impl App {
         let title = graph_title(g.plot);
         let mut from = Line::<12>::new();
         if g.whole {
-            from.push_str("START");
+            from.push_str("Start");
         } else {
             from.push_str("-");
             from.push_u32(ui::graph_area(bx).2 * ride::BAR_S / 60);
-            from.push_str(" MIN");
+            from.push_str(" min");
         }
         ui::draw_graph_axes(c, bx, title, [lo.as_str(), mid.as_str(), hi.as_str()], from.as_str());
         self.draw_graph_stats(c, bx, g, None);
@@ -439,7 +439,7 @@ impl App {
         l.push_u32(k.gain_m);
         l.push_str(" M");
         crate::push_trip(&mut r, k.len_m, false);
-        r.push_str(" KM ");
+        r.push_str(" km ");
         r.push_u32(k.grade_x10().div_ceil(10).max(1));
         r.push_str("%");
         let h = ui::LABEL.height();
@@ -468,14 +468,14 @@ impl App {
             let mut title = text::Line::<40>::new();
             let next = self.poi_list().get(usize::from(p.pois.1).checked_sub(1).unwrap_or(usize::MAX));
             match (p.id, next) {
-                (0, _) => title.push_str("NO COURSE"),
+                (0, _) => title.push_str("No course"),
                 (_, Some(q)) => {
                     title.push_str(q.name());
                     title.push_str(" ");
                     title.push_u32(u32::from(q.ele_m));
                     title.push_str("M");
                 }
-                _ => title.push_str("PROFILE"),
+                _ => title.push_str("Profile"),
             }
             ui::draw_plot_title(c, bx, title.as_str());
         }
@@ -523,7 +523,7 @@ impl App {
 
     /// The workout graph in box `bx`, whole.
     pub(crate) fn draw_workout_graph(&self, c: &mut impl Canvas, bx: (u32, u32, u32, u32), w: WorkoutShown) {
-        ui::draw_plot_title(c, bx, if w.file.is_none() { "NO WORKOUT" } else { "WORKOUT" });
+        ui::draw_plot_title(c, bx, if w.file.is_none() { "No workout" } else { "Workout" });
         let a = ui::plot_area(bx);
         ui::draw_graph(c, a, &|k| self.workout_bar(w, a, k));
     }

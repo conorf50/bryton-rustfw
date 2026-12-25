@@ -508,7 +508,7 @@ impl App {
         }
         self.phone_storage(b);
         if !self.phone.loaded {
-            self.say(if self.emmc.lent() { "USB DRIVE ON" } else { "PHONE NOT READ" });
+            self.say(if self.emmc.lent() { "USB drive on" } else { "Phone not read" });
         }
         self.phone.loaded
     }
@@ -517,16 +517,16 @@ impl App {
     pub(crate) fn phone_pair(&mut self, b: &mut impl Board) {
         if self.watch.reset != Reset::None {
             self.watch.pairing = true; // the chip is not ready: the restart opens the window
-            return self.say("PAIR FROM THE PHONE");
+            return self.say("Pair from the phone");
         }
         if self.phone.conn.is_some() {
-            return self.say("CONNECTED ALREADY");
+            return self.say("Connected already");
         }
         self.phone.adv = Adv::Off; // restart even if advertising slowly
         self.phone.pairing = true;
         let _ = ble::adv_stop(b, &mut self.rx);
         self.advertise(b, Adv::Fast);
-        self.say(if self.phone.adv == Adv::Fast { "PAIR FROM THE PHONE" } else { "NO BLE" });
+        self.say(if self.phone.adv == Adv::Fast { "Pair from the phone" } else { "No BLE" });
     }
 
     /// A phone setting changed: written with the bond.
@@ -540,14 +540,14 @@ impl App {
         if Some(conn) == self.phone.conn {
             let _ = ble::disconnect(b, &mut self.rx, conn);
         }
-        self.say("PAIRING FAILED");
+        self.say("Pairing failed");
     }
 
     /// The PHONE menu's FORGET: the link dropped, the bond erased.
     pub(crate) fn phone_forget(&mut self, b: &mut impl Board) {
         if self.watch.reset != Reset::None {
             (self.phone.stored.bond, self.phone.save, self.watch.pairing) = (None, true, false); // the restart advertises nothing
-            return self.say("PHONE FORGOTTEN");
+            return self.say("Phone forgotten");
         }
         if let Some(conn) = self.phone.conn {
             let _ = ble::disconnect(b, &mut self.rx, conn);
@@ -555,7 +555,7 @@ impl App {
         self.phone.stored.bond = None;
         self.phone.save = true;
         self.advertise(b, Adv::Off);
-        self.say("PHONE FORGOTTEN");
+        self.say("Phone forgotten");
     }
 
     /// The bond read from the card [`BOND_LOAD_MS`] after the start; written back when it changed, between rides
@@ -592,7 +592,7 @@ impl App {
             self.phone.save = false;
             let sector = self.phone.stored.to_sector();
             if !self.write_sector_file(b, BOND_FILE, &sector) {
-                self.notice("BOND NOT SAVED");
+                self.notice("Bond not saved");
             }
         }
     }
@@ -655,7 +655,7 @@ impl App {
     pub(crate) fn media(&mut self, b: &mut impl Board, key: Media, shutter: bool) {
         let p = &mut self.phone;
         let Some(conn) = p.conn.filter(|_| p.secure && p.stored.keys) else {
-            return self.say(if self.phone.stored.keys { "NO PHONE" } else { "MEDIA KEYS OFF" });
+            return self.say(if self.phone.stored.keys { "No phone" } else { "Media keys off" });
         };
         if !shutter
             && p.h[RC] != 0
@@ -664,18 +664,18 @@ impl App {
             // only the skips refused by the list: an app may list Play and Pause and not the toggle, or leave out
             // the volume, which the phone takes anyway (review)
             if matches!(key, Media::SkipFwd | Media::SkipBack) && p.commands != 0 && p.commands & 1 << cmd == 0 {
-                return self.say("NOT IN THIS APP"); // a skip in a music app: the phone would refuse it
+                return self.say("Not in this app"); // a skip in a music app: the phone would refuse it
             }
             p.queue(Op::Ams(cmd));
             return self.next_op(b, conn);
         }
         let k = if shutter { Media::VolUp } else { key };
         let Some(report) = k.report() else {
-            return self.say("NEEDS AN IPHONE"); // a skip: AMS only
+            return self.say("Needs an iphone"); // a skip: AMS only
         };
         match ble::notify(b, &mut self.rx, conn, p.report.0, &[report]) {
             Ok(()) => p.release = true,
-            Err(_) => self.say("KEYS NOT ENABLED"), // the phone did not enable the report: not used as HID
+            Err(_) => self.say("Keys not enabled"), // the phone did not enable the report: not used as HID
         }
     }
 
@@ -796,7 +796,7 @@ impl App {
                     }
                     self.phone.stored.bond = Some(bond);
                     (self.phone.save, self.phone.pairing, self.phone.keyed) = (true, false, true);
-                    return self.notice("PHONE PAIRED");
+                    return self.notice("Phone paired");
                 }
                 self.pairing_left_no_bond(b, conn);
             }

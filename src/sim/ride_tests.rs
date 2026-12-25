@@ -213,7 +213,7 @@ fn empty_workouts_say_so_in_a_row() {
     assert_eq!(app.screen(), Screen::Menu(Menu::Workouts, 0));
     assert_eq!(app.rows(Menu::Workouts), 3, "the row that says none, the ramp test and RIDE A COURSE");
     let (label, _, color) = app.menu_row(Menu::Workouts, 0).unwrap();
-    assert_eq!((label.as_str(), color), ("NONE PLANNED", ui::GREY));
+    assert_eq!((label.as_str(), color), ("None planned", ui::GREY));
     run(&mut sim, &mut app, 6000);
     assert!(app.notes.ms.is_none(), "no banner");
     assert_consistent(&sim, &app);
@@ -372,10 +372,10 @@ fn a_ride_with_laps_and_pauses() {
     assert_eq!((app.ride.timer_s(), app.strip.rec), (timer, Rec::Paused), "auto-paused");
     assert_consistent(&sim, &app);
     sim.save("ride_autopause");
-    assert_eq!(app.notes.text.as_str(), "AUTO PAUSED");
+    assert_eq!(app.notes.text.as_str(), "Auto paused");
     sim.gnss.fix = Some(8000);
     run(&mut sim, &mut app, 4000);
-    assert_eq!(app.notes.text.as_str(), "RESUMED", "and its end too");
+    assert_eq!(app.notes.text.as_str(), "Resumed", "and its end too");
     run(&mut sim, &mut app, 6000);
     assert!(app.ride.timer_s() >= timer + 8 && app.strip.rec == Rec::Running, "moving again");
     app.press(&mut sim, Press::Short(Key::Start));
@@ -525,7 +525,7 @@ fn weight_and_wprime_from_the_menu() {
     }
     assert_eq!(main_row(&app, row_of(menu::Row::Set(Setting::WPrime))), "W' < 21.5 >");
     app.press(&mut sim, Press::Short(Key::Back));
-    assert_eq!(main_row(&app, row_of(menu::Row::Set(Setting::Weight))), "WEIGHT 68 KG");
+    assert_eq!(main_row(&app, row_of(menu::Row::Set(Setting::Weight))), "Weight 68 kg");
     assert_consistent(&sim, &app);
     sim.save("power_settings");
     assert_eq!(sim.backup[16] >> 28, 0xa, "tagged");
@@ -808,12 +808,12 @@ fn a_tap_cycles_the_power_average() {
     assert_eq!(text(&app, Power30s), "150");
     tap_field(&mut app, &mut sim, Power30s);
     assert_eq!(text(&app, Power30s), "400", "3 s again");
-    assert_eq!(app.avg_field(Power30s).label(), "3S W", "and its label");
+    assert_eq!(app.avg_field(Power30s).label(), "3s W", "and its label");
     assert_eq!(text(&app, WktPower), "400", "the gauge follows");
     tap_field(&mut app, &mut sim, Power30s);
     let mut app = App::start(&mut sim, Some(KEY));
     assert_eq!(app.settings.wkt_avg, 1, "kept through a reset");
-    assert_eq!(app.avg_field(Power3s).label(), "10S W");
+    assert_eq!(app.avg_field(Power3s).label(), "10s W");
     // the touch lock blocks the tap
     app.pages[0] = PageCfg { layout: 6, fields: [Power3s, Hr, Speed, Dist, Timer, Time] }.into();
     app.press(&mut sim, Press::Short(Key::Page));
@@ -825,7 +825,7 @@ fn a_tap_cycles_the_power_average() {
     app.input(&mut sim, Input::Touch(Gesture::Swipe(Dir::Up)));
     assert!(app.more_shown().is_some());
     tap_field(&mut app, &mut sim, Power3s);
-    assert_eq!(app.settings.wkt_avg, 2, "MORE");
+    assert_eq!(app.settings.wkt_avg, 2, "More");
     app.input(&mut sim, Input::Back);
     // a tap on a field that is not a power average changes nothing
     let other = |wd: &Widget| matches!(wd, Widget::Field(f) if ![Power3s, Power10s, Power30s].contains(f));
@@ -998,26 +998,26 @@ fn imperial_units_on_a_ride_page() {
     app.settings.temp_f = true;
     let imp: std::vec::Vec<_> = [Speed, Dist, MaxSpeed, Ascent, Temp, Trip1].map(|f| text(&app, f)).into();
     assert_eq!(&imp[..3], ["17.9", "0.58", "17.9"], "28.8 km/h is 17.9 mph, 940 m is 0.58 mi");
-    assert_eq!(Speed.label_in(true, true), "MPH");
+    assert_eq!(Speed.label_in(true, true), "mph");
     assert_eq!(
         (Dist.label_in(true, false), Temp.label_in(false, true), Temp.label_in(true, false)),
-        ("MI", "TEMP F", "TEMP C")
+        ("mi", "Temp F", "Temp C")
     );
-    assert_eq!(Speed.label_in(false, false), "KM/H");
+    assert_eq!(Speed.label_in(false, false), "km/h");
     if metric[4] != "--" {
         assert_ne!(imp[4], metric[4], "F is not C");
     }
-    assert!(app.end_stats().as_str().ends_with(" MI"), "the end-ride screen");
+    assert!(app.end_stats().as_str().ends_with(" mi"), "the end-ride screen");
     let card = app.ride_card();
     assert_eq!(
         (card.stats[1].0, card.stats[2].0, card.stats[3].0),
-        ("DIST MI", "AVG MPH", "ASC FT"),
+        ("Dist mi", "Avg mph", "Asc ft"),
         "the summary card"
     );
     app.settings.limits[4] = 30;
     let mut l = crate::Line::<12>::new();
     app.settings.text(crate::menu::Setting::Limit(4), &mut l);
-    assert_eq!((l.as_str(), crate::menu::Setting::Limit(4).unit_in(true)), ("19", " MPH"), "30 km/h in mph");
+    assert_eq!((l.as_str(), crate::menu::Setting::Limit(4).unit_in(true)), ("19", " mph"), "30 km/h in mph");
     app.repaint(&mut sim); // the page drawn whole again, with the new labels
     run(&mut sim, &mut app, 1000);
     sim.save("imperial_page");
@@ -1138,7 +1138,7 @@ fn zone_times_and_hrtss_go_on_after_a_reset() {
     let mut sim = sim2;
     let mut app = App::start(&mut sim, Some(KEY));
     run(&mut sim, &mut app, 10_000);
-    assert!(app.notes.list[0].as_str().ends_with("RIDE RESUMED"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Ride resumed"), "{}", app.notes.list[0].as_str());
     run(&mut sim, &mut app, 40_000);
     assert_eq!(app.ride.state(), ride::State::Running, "not paused by hand: on again by itself once riding");
     for z in 1..=5 {
@@ -1178,7 +1178,7 @@ fn ftp_row_is_refused_in_a_ride() {
     super::menu_tests::to_row(&mut sim, &mut app, crate::menu::Row::Set(crate::menu::Setting::Ftp));
     app.press(&mut sim, Press::Short(Key::Start));
     app.press(&mut sim, Press::Short(Key::Page)); // a step if the row were being edited
-    assert_eq!((app.settings.ftp, app.notes.text.as_str()), (ftp, "NOT DURING A RIDE\nTRY AFTER THE RIDE"));
+    assert_eq!((app.settings.ftp, app.notes.text.as_str()), (ftp, "Not during a ride\nTry after the ride"));
 }
 
 /// An FTP the ramp test found during the ride is held until the ride is over, then set: the result is not lost.
@@ -1225,8 +1225,8 @@ fn auto_pause_banners_are_debounced_and_said_once() {
             run(sim, app, 1000);
             if before.0 != app.rec.auto_said.0 {
                 match app.notes.text.as_str() {
-                    "AUTO PAUSED" => said.0 += 1,
-                    "RESUMED" => said.1 += 1,
+                    "Auto paused" => said.0 += 1,
+                    "Resumed" => said.1 += 1,
                     t => panic!("a flip said {t}"),
                 }
             }

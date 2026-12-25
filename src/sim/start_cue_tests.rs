@@ -87,7 +87,7 @@ fn the_ready_card_lists_gps_sensors_and_battery_and_never_delays_the_ride() {
     run(&mut sim, &mut app, 500);
     sim.save("ready_card");
     app.press(&mut sim, Press::Short(Key::Start));
-    assert_eq!(app.notes.text.as_str(), "RECORDING", "skipped, and said");
+    assert_eq!(app.notes.text.as_str(), "Recording", "skipped, and said");
     assert_eq!(app.ride.state(), ride::State::Running, "Start on the card does not pause");
     app.press(&mut sim, Press::Short(Key::Start));
     assert_eq!(app.ride.state(), ride::State::Paused, "the next one does");
@@ -106,7 +106,7 @@ fn the_ready_card_lists_gps_sensors_and_battery_and_never_delays_the_ride() {
     let (mut sim, mut app) = started();
     app.settings.ready_check = false;
     app.press(&mut sim, Press::Short(Key::Start));
-    assert_eq!(app.notes.text.as_str(), "RIDE STARTED");
+    assert_eq!(app.notes.text.as_str(), "Ride started");
 }
 
 /// Every combination of the eight kinds (not paired, heard, missing), with a low, a full or no battery: the card is

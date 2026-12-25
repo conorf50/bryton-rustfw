@@ -61,7 +61,7 @@ fn the_d500_is_paired_and_read() {
     );
     let row =
         app.menu_row(Menu::Sensors, super::tests::row_in(&app, Menu::Sensors, crate::menu::Row::BtTrainer)).unwrap();
-    assert_eq!((row.0.as_str(), row.1.as_str()), ("BT TRAINER", "LINKED"));
+    assert_eq!((row.0.as_str(), row.1.as_str()), ("BT trainer", "Linked"));
     // the trainer screen, taken over: 105 W, as a page 49
     app.open(Screen::Trainer);
     app.show(&mut sim);

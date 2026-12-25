@@ -22,10 +22,10 @@ impl App {
     /// Starts the ramp test: the workout, and the ride if none runs. Indoors only: a trainer must be heard.
     pub(crate) fn start_ramp(&mut self) {
         if !self.trainer_heard() {
-            return self.say("NEEDS TRAINER\nPAIR ONE: SENSORS");
+            return self.say("Needs trainer\nPair one: Sensors");
         }
         if self.workout_running() {
-            return self.say("WORKOUT RUNNING");
+            return self.say("Workout running");
         }
         (self.plan.workout, self.plan.file, self.plan.player) = (ramp::workout(), Some(RAMP_FILE), None);
         self.plan.planned = false;
@@ -68,7 +68,7 @@ impl App {
         self.workout_event(ev);
         match self.ramp.result {
             Some(_) => self.ramp.show = true,
-            None => self.say("TEST TOO SHORT"),
+            None => self.say("Test too short"),
         }
     }
 
@@ -87,11 +87,11 @@ impl App {
         if let Some(o) = self.ramp.result.take() {
             if self.frozen_in_ride(menu::Setting::Ftp) {
                 self.ramp.held = Some(Self::applied_ftp(&o)); // the result is not lost: set when the ride ends
-                return self.say("FTP SET AFTER THE RIDE");
+                return self.say("FTP set after the ride");
             }
             self.settings.ftp = Self::applied_ftp(&o);
             self.save_misc(b);
-            self.say("FTP SET");
+            self.say("FTP set");
         }
     }
 
@@ -103,7 +103,7 @@ impl App {
         if let Some(ftp) = self.ramp.held.take() {
             self.settings.ftp = ftp;
             self.save_misc(b);
-            self.say("FTP SET");
+            self.say("FTP set");
         }
     }
 
@@ -126,7 +126,7 @@ impl App {
         let Some(o) = self.ramp.result else { return };
         let grey = Style { fg: ui::GREY, ..ui::LABEL };
         let mut y = ui::PAGE_Y + 2;
-        draw_in(c, &ui::LABEL, 0, y, ui::W, Align::Centre, "RAMP TEST");
+        draw_in(c, &ui::LABEL, 0, y, ui::W, Align::Centre, "Ramp test");
         y += 24;
         let mut ftp = Line::<8>::new();
         ftp.push_u32(u32::from(o.ftp));
@@ -146,9 +146,9 @@ impl App {
             l.push_str(unit);
             l
         };
-        row(&ui::LABEL, &line("BEST 1 MIN ", Some(u32::from(o.best_w)), " W"));
+        row(&ui::LABEL, &line("Best 1 min ", Some(u32::from(o.best_w)), " W"));
         let mut time = Line::<24>::new();
-        time.push_str("RAMP ");
+        time.push_str("Ramp ");
         push_clock(&mut time, o.secs);
         row(&ui::LABEL, &time);
         // HRVT1 from a ramp: the heart rate is the figure; the power lags and is marked "~"
@@ -156,22 +156,22 @@ impl App {
             Some(h) => {
                 row(&ui::LABEL, &line("RAMP HRVT1 ~", Some(u32::from(h.watts)), " W"));
                 match h.bpm {
-                    Some(b) => row(&ui::LABEL, &line("AT ", Some(u32::from(b)), " BPM")),
-                    None => row(&grey, &line("NO HEART RATE", None, "")),
+                    Some(b) => row(&ui::LABEL, &line("At ", Some(u32::from(b)), " bpm")),
+                    None => row(&grey, &line("No heart rate", None, "")),
                 }
             }
             None => {
-                row(&ui::LABEL, &line("RAMP HRVT1 --", None, ""));
+                row(&ui::LABEL, &line("Ramp HRVT1 --", None, ""));
                 row(&grey, &line("", None, ""));
             }
         }
-        row(&grey, &line("NOW ", Some(u32::from(self.settings.ftp)), " W"));
+        row(&grey, &line("Now ", Some(u32::from(self.settings.ftp)), " W"));
         let mut ask = Line::<16>::new();
-        ask.push_str("APPLY ");
+        ask.push_str("Apply ");
         ask.push_u32(u32::from(Self::applied_ftp(&o)));
         ask.push_str(" W?");
         draw_in(c, &ui::LABEL, 0, y, ui::W, Align::Centre, ask.as_str());
-        for (k, (&(bx, by, bw, bh), label)) in RAMP_BUTTONS.iter().zip(["APPLY", "KEEP"]).enumerate() {
+        for (k, (&(bx, by, bw, bh), label)) in RAMP_BUTTONS.iter().zip(["Apply", "Keep"]).enumerate() {
             let (bg, fg) = if k == 0 { (ui::ACCENT, ui::ON_ACCENT) } else { (ui::BLACK, ui::WHITE) };
             let frame = if k == 0 { ui::ACCENT } else { ui::GREY };
             c.fill(bx, by, bw, bh, frame);

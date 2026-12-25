@@ -55,14 +55,14 @@ impl App {
             (S::EstFtp | S::Model | S::ApplyFtp | S::ApplyWPrime | S::Hrvt1 | S::Hrvt2 | S::HrvRides, _) => {
                 self.fitness_value(r, v)
             }
-            (S::Scan, stock::Status::Idle) => v.push_str("GO"),
+            (S::Scan, stock::Status::Idle) => v.push_str("Go"),
             (S::Scan, stock::Status::Running) => v.push_u32(u32::from(self.stock.listed)),
             (S::Scan, stock::Status::Done) => v.push_u32(u32::from(o.all.rides)),
             (S::Scan, _) if self.stock.ready() => v.push_u32(u32::from(o.all.rides)),
-            (S::Scan, stock::Status::Failed(_)) => v.push_str("NONE"),
-            (S::Import, _) => v.push_str("FROM STOCK"),
-            (S::Curve | S::Months, _) => v.push_str("SHOW"),
-            (S::Load, _) => v.push_str(if self.pmc.load.is_built() { ">" } else { "--" }), // "TRAINING LOAD SHOW" does not fit
+            (S::Scan, stock::Status::Failed(_)) => v.push_str("None"),
+            (S::Import, _) => v.push_str("From stock"),
+            (S::Curve | S::Months, _) => v.push_str("Show"),
+            (S::Load, _) => v.push_str(if self.pmc.load.is_built() { ">" } else { "--" }), // "Training load show" does not fit
             _ if !self.stock.ready() => v.push_str("--"),
             (S::Cp | S::WPrime | S::Fit, _) if cp.is_none() => v.push_str("--"),
             (S::Cp, _) => {
@@ -71,7 +71,7 @@ impl App {
             }
             (S::WPrime, _) => {
                 push_fixed(v, cp.map_or(0, |c| c.w_prime) as i32, 3, 1);
-                v.push_str(" KJ");
+                v.push_str(" kJ");
             }
             (S::Fit, _) => {
                 // "4/7 PTS 2%": bests on the model of those of 2 to 30 minutes, the largest gap
@@ -79,7 +79,7 @@ impl App {
                 v.push_u32(u32::from(c.0));
                 v.push_str("/");
                 v.push_u32(u32::from(c.1));
-                v.push_str(" PTS ");
+                v.push_str(" Pts ");
                 v.push_u32(u32::from(c.2));
                 v.push_str("%");
             }
@@ -235,11 +235,11 @@ impl App {
                 }
                 self.show(b);
                 // the read is done: its banner would stay over the ride's date
-                if self.notes.ms.is_some() && self.notes.text.as_str() == "READING RIDE" {
+                if self.notes.ms.is_some() && self.notes.text.as_str() == "Reading ride" {
                     self.unbanner(b);
                 }
             }
-            Some(Err(_)) => self.notice("BAD RIDE FILE"),
+            Some(Err(_)) => self.notice("Bad ride file"),
             None => {}
         }
     }
@@ -258,13 +258,13 @@ impl App {
     /// power curve without it at once; back to the list. Never while a ride runs or waits to be saved or resumed.
     pub(crate) fn delete_past(&mut self, b: &mut impl Board) {
         if !self.ride_settled() {
-            return self.notice("NOT DURING A RIDE\nTRY AFTER THE RIDE");
+            return self.notice("Not during a ride\nTry after the ride");
         }
         if !self.card_writable || self.emmc.lent() {
-            return self.notice("CARD BUSY");
+            return self.notice("Card busy");
         }
         let (menu, sel) = PAST_DELETE;
-        if !self.confirmed(menu, sel, "DELETE RIDE") {
+        if !self.confirmed(menu, sel, "Delete ride") {
             return;
         }
         let r = self.past.ride;
@@ -273,21 +273,21 @@ impl App {
         match trash::delete(&mut emmc::Volume(&mut self.emmc, b), &r.file, t) {
             Ok(None) => {
                 self.stock.forget(&r.file, r.start, self.date);
-                self.notice("RIDE DELETED");
+                self.notice("Ride deleted");
                 self.close();
                 self.survey.start(); // the count and the oldest rides changed (STORAGE, if it is under this card)
                 self.clamp_menu(); // the list one ride shorter: the selection on the next one, or the last
             }
             // refused before anything moved, or put back: nothing pending (trash.rs `delete`)
-            Err(fat::Error::Refused) | Ok(Some(trash::Left::PutBack)) => self.alarm_notice("CARD FULL"),
+            Err(fat::Error::Refused) | Ok(Some(trash::Left::PutBack)) => self.alarm_notice("Card full"),
             // not in \Activities by its chain: a computer renamed or moved it (trash.rs `delete`); left there, so
             // the history keeps it, nothing pending
-            Ok(Some(trash::Left::Elsewhere)) => self.alarm_notice("RIDE MOVED BY PC"),
+            Ok(Some(trash::Left::Elsewhere)) => self.alarm_notice("Ride moved by PC"),
             // its chain shorter than its size (trash.rs `moves`: left named, nothing pending): a computer to mend it
-            Ok(Some(trash::Left::Damaged)) => self.alarm_notice("RIDE DAMAGED"),
+            Ok(Some(trash::Left::Damaged)) => self.alarm_notice("Ride damaged"),
             Err(_) => {
                 self.trash_check = true; // a move the failure left midway, finished at the next scan or lending
-                self.alarm_notice("DELETE FAILED");
+                self.alarm_notice("Delete failed");
             }
         }
     }
@@ -355,7 +355,7 @@ impl App {
             Ok(i) => i,
             Err(e) => {
                 if !quiet {
-                    self.notice("NO STOCK DATA");
+                    self.notice("No stock data");
                 }
                 return e != fat::Error::Io;
             }
@@ -435,7 +435,7 @@ impl App {
             return true;
         }
         let mut l = Line::<20>::new();
-        l.push_str("IMPORTED ");
+        l.push_str("Imported ");
         l.push_u32(n);
         self.notice(l.as_str());
         true

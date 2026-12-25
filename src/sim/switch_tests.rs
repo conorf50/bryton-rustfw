@@ -73,7 +73,7 @@ fn paging_skips_pages_that_are_off() {
     assert!(!app.sw.meta.on(0));
     app.toggle_page(&mut sim, 2);
     assert!(app.sw.meta.on(2), "the last ON page stays");
-    assert_eq!(app.notes.text.as_str(), "ONE PAGE AT LEAST");
+    assert_eq!(app.notes.text.as_str(), "One page at least");
     run(&mut sim, &mut app, 400);
     assert_eq!(file(&sim).unwrap().meta, app.sw.meta, "written with the pages");
     let (_, app2) = reboot(&mut sim);
@@ -188,7 +188,7 @@ fn auto_scroll_turns_pages_by_itself() {
     press(&mut sim, &mut app, Key::Start);
     to_row(&mut sim, &mut app, menu::Row::AutoScroll);
     let value = |app: &App| app.menu_row(Menu::Pages, 3).map(|r| std::string::String::from(r.1.as_str()));
-    assert_eq!(value(&app).as_deref(), Some("OFF"));
+    assert_eq!(value(&app).as_deref(), Some("Off"));
     press(&mut sim, &mut app, Key::Start);
     assert_eq!((value(&app).as_deref(), app.auto_secs()), (Some("5 S"), 5));
     // while the menu is up nothing turns

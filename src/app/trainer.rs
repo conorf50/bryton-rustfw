@@ -71,7 +71,7 @@ impl App {
         }
         self.sensors_storage(b);
         if !self.sensors_store.loaded {
-            self.say(if self.emmc.lent() { "USB DRIVE ON" } else { "SENSORS NOT READ" });
+            self.say(if self.emmc.lent() { "USB drive on" } else { "Sensors not read" });
         }
         self.sensors_store.loaded
     }
@@ -284,7 +284,7 @@ impl App {
                 // again, and the chip is not reset over it (ant_ack keeps the watchdog's count)
                 self.trainer.unsent();
                 self.tlink.no_control = true;
-                self.notice("TRAINER CONTROL FAILED");
+                self.notice("Trainer control failed");
             }
             Err(nrf::Error::Code(_)) => self.trainer.unsent(), // refused: due again at the next free slot
         }
@@ -396,7 +396,7 @@ impl App {
             }
         } else {
             self.sensors_store.dirty = false; // not tried again until the next change, as the barometer's file
-            self.notice("PAIRING NOT SAVED");
+            self.notice("Pairing not saved");
         }
     }
 
@@ -411,56 +411,56 @@ impl App {
         let (mut stat, mut src) = (Line::<20>::new(), Line::<20>::new());
         let cal = match t.cal() {
             Cal::Idle => None,
-            Cal::Asking => Some(("STARTING...", ui::trainer::WARN)),
+            Cal::Asking => Some(("Starting...", ui::trainer::WARN)),
             Cal::Speed => {
                 let kmh = |v: Option<u16>, l: &mut Line<20>| match v {
                     Some(v) => l.push_u32((u32::from(v) + 5) / 10),
                     None => l.push_str("--"),
                 };
-                stat.push_str("PEDAL TO ");
+                stat.push_str("Pedal to ");
                 kmh(r.cal_target_x10, &mut stat);
-                stat.push_str(" KM/H");
-                src.push_str("SPEED NOW ");
+                stat.push_str(" km/h");
+                src.push_str("Speed now ");
                 kmh(r.speed_x10, &mut src);
-                src.push_str(" KM/H");
+                src.push_str(" km/h");
                 Some(("", ui::trainer::WARN))
             }
-            Cal::Coast => Some(("STOP PEDALLING", ui::trainer::GOOD)),
+            Cal::Coast => Some(("Stop pedalling", ui::trainer::GOOD)),
             Cal::Done(ms) => {
                 if let Some(ms) = ms {
-                    src.push_str("SPIN-DOWN ");
+                    src.push_str("Spin-down ");
                     src.push_u32(u32::from(ms));
-                    src.push_str(" MS");
+                    src.push_str(" ms");
                 }
-                Some(("CALIBRATED", ui::trainer::GOOD))
+                Some(("Calibrated", ui::trainer::GOOD))
             }
-            Cal::Failed => Some(("FAILED: TRY AGAIN", ui::trainer::BAD)),
-            Cal::NoAnswer => Some(("NO ANSWER", ui::trainer::BAD)),
+            Cal::Failed => Some(("Failed: try again", ui::trainer::BAD)),
+            Cal::NoAnswer => Some(("No answer", ui::trainer::BAD)),
         };
         let (status, status_color) = if !self.trainer_heard() {
-            ("NO TRAINER", ui::trainer::BAD)
+            ("No trainer", ui::trainer::BAD)
         } else if let Some((text, color)) = cal {
             (if text.is_empty() { stat.as_str() } else { text }, color)
         } else if r.needs_calibration() {
-            ("CALIBRATE", ui::trainer::WARN)
+            ("Calibrate", ui::trainer::WARN)
         } else if d.paused && t.mode(&d) == Mode::Erg {
-            ("PAUSED: FREE", ui::GREY)
+            ("Paused: free", ui::GREY)
         } else if !engaged {
-            ("PAGE / LAP: SET", ui::GREY)
+            ("Page / lap: set", ui::GREY)
         } else if matches!(r.last_cmd, Some((page, 1..=3)) if page == fec::encode(t.command(&d))[0]) {
             // the status of the command in force (an old refusal of another page is not this one's)
-            ("NOT ACCEPTED", ui::trainer::BAD)
+            ("Not accepted", ui::trainer::BAD)
         } else if t.mode(&d) == Mode::Erg && r.limits == 1 {
-            ("SPEED TOO LOW", ui::trainer::WARN)
+            ("Speed too low", ui::trainer::WARN)
         } else if t.mode(&d) == Mode::Erg && r.limits == 2 {
-            ("SPEED TOO HIGH", ui::trainer::WARN)
+            ("Speed too high", ui::trainer::WARN)
         } else {
-            ("OK", ui::trainer::GOOD)
+            ("Ok", ui::trainer::GOOD)
         };
         let source = match (d.erg_w, d.grade_x100) {
-            (Some(_), _) => "WORKOUT",
-            (None, Some(_)) => "COURSE",
-            _ => "MANUAL",
+            (Some(_), _) => "Workout",
+            (None, Some(_)) => "Course",
+            _ => "Manual",
         };
         let source = match (cal, src.as_str()) {
             (Some(_), "") => "SPIN-DOWN",
@@ -474,7 +474,7 @@ impl App {
         }
         let mut pm = Line::<8>::new();
         if let Some(p) = self.settings.power_match.then(|| self.tlink.pm.pct()).flatten() {
-            pm.push_str(if p < 0 { "PM-" } else { "PM+" });
+            pm.push_str(if p < 0 { "Pm-" } else { "Pm+" });
             pm.push_u32(p.unsigned_abs());
             pm.push_str("%");
         }
@@ -512,9 +512,9 @@ impl App {
         if self.trainer.calibrating() {
             self.trainer.cancel_calibration();
         } else if self.ride.state() != ride::State::Idle {
-            self.notice("STOP TO CALIBRATE");
+            self.notice("Stop to calibrate");
         } else if !self.trainer_heard() || (self.ftms_on() && !self.sensors_store.bt_fec) {
-            self.notice("NEEDS AN FE-C TRAINER"); // FTMS has no spin-down here; FE-C over ANT+ or BLE has page 1
+            self.notice("Needs an FE-C trainer"); // FTMS has no spin-down here; FE-C over ANT+ or BLE has page 1
         } else {
             self.trainer.start_calibration();
         }
@@ -625,7 +625,7 @@ impl App {
         if i == Input::End {
             self.trainer.cycle_mode(&d);
             let mut l = Line::<16>::new();
-            l.push_str("MODE ");
+            l.push_str("Mode ");
             l.push_str(self.trainer.mode(&d).name());
             self.say(l.as_str());
         } else {

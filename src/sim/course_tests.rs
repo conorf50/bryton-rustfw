@@ -50,15 +50,15 @@ fn course_read_after_leaving_the_list() {
     let left = app.screen();
     assert!(!matches!(left, Screen::Menu(Menu::Courses, _) | Screen::Ride(_)), "{left:?}");
     run(&mut sim, &mut app, 200);
-    assert_eq!((app.screen(), app.notes.text.as_str()), (left, "COURSE ON"));
+    assert_eq!((app.screen(), app.notes.text.as_str()), (left, "Course on"));
     assert!(app.courses.as_deref().unwrap().on.is_some());
     assert_consistent(&sim, &app);
 }
 
 /// Following a course (tools/fat_image.py's hill, in stock's \PlanTrip): COURSES lists the card's courses
 /// with their lengths, Select follows one (the first ride page). On the ride the fields say what is left, the
-/// climb ahead and the distance off the course; a detour gives "OFF COURSE" (once, with the alert's beeps) and
-/// "BACK ON COURSE"; the climb's start a banner and a beep; then the fields follow the climb. The map draws the
+/// climb ahead and the distance off the course; a detour gives "Off course" (once, with the alert's beeps) and
+/// "Back on course"; the climb's start a banner and a beep; then the fields follow the climb. The map draws the
 /// course under the track; the profile moves by a column at a time. Following costs a few dozen segments a
 /// second.
 #[test]
@@ -92,12 +92,12 @@ fn course_ride() {
     rows.sort();
     assert_eq!(
         rows,
-        ["", "BROKEN --", "HILL 5.0 KM FIT", "HILL 5.0 KM GPX", "HILL GARMIN 5.0 KM", "TURNS 6.7 KM", "ZIGZAG 6.7 KM"]
+        ["", "BROKEN --", "HILL 5.0 km FIT", "HILL 5.0 km GPX", "HILL GARMIN 5.0 km", "TURNS 6.7 km", "ZIGZAG 6.7 km"]
     );
     // the distance keeps its unit on every row (a long name is cut by the drawing, never the value)
     for i in 0..7 {
         let Some((_, value, _)) = app.menu_row(Menu::Courses, i) else { continue }; // a row past the files
-        assert!(value.as_str().contains(" KM") || matches!(value.as_str(), "..." | "--"), "{}", value.as_str());
+        assert!(value.as_str().contains(" km") || matches!(value.as_str(), "..." | "--"), "{}", value.as_str());
         let Some((name, _, _)) = app.menu_row(Menu::Courses, i) else { continue };
         assert!(
             ui::LABEL.width(value.as_str()) + ui::menu_label_w(name.as_str(), value.as_str()) <= ui::NEARBY.2,
@@ -115,9 +115,9 @@ fn course_ride() {
         app.press(&mut sim, Press::Short(Key::Page));
     }
     app.press(&mut sim, Press::Short(Key::Start));
-    assert_eq!(app.notes.text.as_str(), "READING COURSE");
+    assert_eq!(app.notes.text.as_str(), "Reading course");
     run(&mut sim, &mut app, 200);
-    assert_eq!((app.screen(), app.notes.text.as_str()), (Screen::Ride(crate::COURSE), "COURSE ON"), "the course page");
+    assert_eq!((app.screen(), app.notes.text.as_str()), (Screen::Ride(crate::COURSE), "Course on"), "the course page");
     assert_consistent(&sim, &app);
     app.press(&mut sim, Press::Short(Key::Page));
     assert_eq!(app.screen(), Screen::Ride(0), "then round to page 1");
@@ -141,10 +141,10 @@ fn course_ride() {
     let tones = sim.tones.len();
     while sim.ms < 63_500 {
         run(&mut sim, &mut app, 500);
-        assert_ne!(app.notes.text.as_str(), "OFF COURSE", "not before 5 s off: {}", sim.ms);
+        assert_ne!(app.notes.text.as_str(), "Off course", "not before 5 s off: {}", sim.ms);
     }
     run(&mut sim, &mut app, 1500);
-    assert_eq!(app.notes.text.as_str(), "OFF COURSE");
+    assert_eq!(app.notes.text.as_str(), "Off course");
     run(&mut sim, &mut app, 1000);
     // the strip keeps it, in red, with the distance, while the banner is gone
     run(&mut sim, &mut app, 5000);
@@ -181,7 +181,7 @@ fn course_ride() {
         run(&mut sim, &mut app, 500);
     }
     run(&mut sim, &mut app, 1500);
-    assert_eq!(app.notes.text.as_str(), "BACK ON COURSE");
+    assert_eq!(app.notes.text.as_str(), "Back on course");
     run(&mut sim, &mut app, 5000);
     assert!(app.plan.top.is_none(), "the strip is the status strip again");
     assert!(text(&app, OffCourse).parse::<u32>().unwrap() <= 2 && app.field_color(OffCourse) == ui::WHITE);
@@ -189,10 +189,10 @@ fn course_ride() {
     // the climb: a banner at its start, then what is left of it
     while sim.ms < 249_000 {
         run(&mut sim, &mut app, 1000);
-        assert!(!app.notes.text.as_str().starts_with("CLIMB"), "not before the climb: {}", sim.ms);
+        assert!(!app.notes.text.as_str().starts_with("Climb"), "not before the climb: {}", sim.ms);
     }
     run(&mut sim, &mut app, 3000);
-    assert_eq!(app.notes.text.as_str(), "CLIMB 2.0 KM 6%");
+    assert_eq!(app.notes.text.as_str(), "Climb 2.0 km 6%");
     run(&mut sim, &mut app, 47_000); // 400 m up
     let f = fields(&app);
     assert_eq!(f[2], "1.6K|6%", "1.6 km left: {f:?}");
@@ -259,7 +259,7 @@ fn course_ride() {
         app.press(&mut sim, Press::Short(Key::Page));
     }
     app.press(&mut sim, Press::Short(Key::Start));
-    assert_eq!(app.notes.text.as_str(), "COURSE OFF");
+    assert_eq!(app.notes.text.as_str(), "Course off");
     assert_eq!(fields(&app), ["--", "--", "--", "--", "--"]);
 }
 
@@ -329,12 +329,12 @@ fn climbs_ahead_ride() {
     // the banner at the climb's start (about x = 950: 106 s), a beep, nothing before
     while sim.ms - t0 < 90_000 {
         run(&mut sim, &mut app, 1000);
-        assert!(!app.notes.text.as_str().starts_with("CLIMB"), "not before the climb: {}", sim.ms - t0);
+        assert!(!app.notes.text.as_str().starts_with("Climb"), "not before the climb: {}", sim.ms - t0);
     }
     let tones = sim.tones.len();
     run(&mut sim, &mut app, 12_000);
     assert!(
-        app.notes.text.as_str().starts_with("CLIMB 2.") && app.notes.text.as_str().ends_with("KM 6%"),
+        app.notes.text.as_str().starts_with("Climb 2.") && app.notes.text.as_str().ends_with("km 6%"),
         "{}",
         app.notes.text.as_str()
     );
@@ -444,7 +444,7 @@ fn zigzag_route(ms: u64) -> (i32, i32, i32) {
 }
 
 /// Turn-by-turn on the zigzag's GPX track (its turns found on its shape): each turn said in the banner with its
-/// arrow 200 m before ("LEFT 200 M", a beep) and at it ("LEFT NOW", two beeps), once each, in order; the course
+/// arrow 200 m before ("LEFT 200 m", a beep) and at it ("LEFT now", two beeps), once each, in order; the course
 /// page's NEXT TURN field shows the arrow and the distance, redrawn by its changed characters, and END past the last
 /// one. The banner costs its own pixels and no more.
 #[test]
@@ -525,14 +525,14 @@ fn course_cues_ride() {
     assert!(strip_seen > 10 && shot, "the strip showed the turns: {strip_seen}");
     // at the end: COURSE DONE, once, with the tone
     let done = said.pop().unwrap();
-    assert!(done.1.starts_with("COURSE DONE ") && done.1.ends_with(" KM"), "{done:?}");
+    assert!(done.1.starts_with("Course done ") && done.1.ends_with(" km"), "{done:?}");
     // past the last turn, at the end: no turn left, said as such (not "--" as off course)
-    assert_eq!(text(&app), "END");
+    assert_eq!(text(&app), "End");
     let mut want = Vec::new();
     for c in &cues {
         let words = std::format!("{} {}", c.turn.glyph(), c.turn.word());
-        want.push((f64::from(c.at_m) - 200.0, std::format!("{words} 200 M")));
-        want.push((f64::from(c.at_m) - 32.0, std::format!("{words} NOW")));
+        want.push((f64::from(c.at_m) - 200.0, std::format!("{words} 200 m")));
+        want.push((f64::from(c.at_m) - 32.0, std::format!("{words} now")));
     }
     let texts: Vec<_> = said.iter().map(|s| s.1.as_str()).collect();
     assert_eq!(texts, want.iter().map(|w| w.1.as_str()).collect::<Vec<_>>(), "{said:?}");
@@ -625,10 +625,10 @@ fn course_cues_over_any_screen() {
             assert!(!sim.backlight, "cue {i}: the light off before the cue");
         }
         let until = sim.ms + 12_000;
-        while sim.ms < until && !app.notes.text.as_str().ends_with("200 M") {
+        while sim.ms < until && !app.notes.text.as_str().ends_with("200 m") {
             run(&mut sim, &mut app, 250);
         }
-        assert!(app.notes.text.as_str().ends_with("200 M"), "cue {i} said: {:?}", app.notes.text.as_str());
+        assert!(app.notes.text.as_str().ends_with("200 m"), "cue {i} said: {:?}", app.notes.text.as_str());
         run(&mut sim, &mut app, 250);
         assert!(sim.backlight, "cue {i}: the light on for it");
         assert_consistent(&sim, &app);
@@ -833,7 +833,7 @@ fn climb_page_opens_at_the_start() {
         assert_eq!(app.screen(), Screen::Ride(crate::CLIMB), "opened at the start");
         let h = app.head_text().unwrap();
         let sub = h.head().sub;
-        assert!(sub.starts_with("GAIN LEFT ") && sub.ends_with('%'), "the current grade after it: {sub}");
+        assert!(sub.starts_with("Gain left ") && sub.ends_with('%'), "the current grade after it: {sub}");
         let n = app.climb_now().unwrap();
         check_progress(&app, &n);
         app.press(&mut sim, Press::Short(Key::Page));
@@ -1198,7 +1198,7 @@ mod segment_on_climb {
         assert!(app.segment_now().is_none());
         assert_eq!(app.pace.key.map(|k| k.0), Some(start), "keyed by the climb");
         let (top, sub) = head(&app);
-        assert!(top.starts_with("CLIMB ") && sub.starts_with("GAIN LEFT"), "{top} {sub}");
+        assert!(top.starts_with("Climb ") && sub.starts_with("Gain left"), "{top} {sub}");
         // inside the segment: its name, a delta, its key and target, its profile
         run_to(&mut sim, &mut app, 2000.0);
         let n = app.segment_now().expect("in the segment");
@@ -1206,7 +1206,7 @@ mod segment_on_climb {
         assert!(app.pace.plan.n > 0, "a target");
         let (top, sub) = head(&app);
         assert_eq!(top, "Test climb");
-        assert!(sub.starts_with("VS ") && n.delta_s.is_some(), "{sub}");
+        assert!(sub.starts_with("Vs ") && n.delta_s.is_some(), "{sub}");
         let (bx, p) = app
             .widgets()
             .zip(app.drawn.iter())
@@ -1223,7 +1223,7 @@ mod segment_on_climb {
         run(&mut sim, &mut app, 11_000);
         assert_eq!(app.screen(), Screen::Ride(crate::CLIMB));
         assert_eq!(app.pace.key.map(|k| k.0), Some(start), "replanned on the climb");
-        assert!(head(&app).0.starts_with("CLIMB "));
+        assert!(head(&app).0.starts_with("Climb "));
     }
 
     #[test]
@@ -1777,7 +1777,7 @@ fn off_course_count_in_km() {
     use crate::app::{Ahead, AheadKind};
     let c =
         |left| std::string::String::from(Ahead { kind: AheadKind::Off, next: 0, left, metres: true }.count().as_str());
-    assert_eq!([c(120), c(990), c(1500), c(12_000), c(250_000)], ["120M", "990M", " 1KM", "12KM", "99KM"]);
+    assert_eq!([c(120), c(990), c(1500), c(12_000), c(250_000)], ["120M", "990M", " 1km", "12km", "99km"]);
 }
 
 /// The cursor moved onto a COURSES row while the lengths are still being measured: once the list has settled, the
@@ -1831,13 +1831,13 @@ fn courses_sorted_by_the_way_to_their_start() {
     assert!(away.len() >= 5, "{away:?}");
     assert!(away.windows(2).all(|w| w[0] <= w[1]), "nearest first: {away:?}");
     let sub = app.course_sub(0, "5.0 KM");
-    assert!(sub.as_str().ends_with(" AWAY") && sub.as_str().starts_with("5.0 KM "), "{}", sub.as_str());
+    assert!(sub.as_str().ends_with(" away") && sub.as_str().starts_with("5.0 KM "), "{}", sub.as_str());
     assert!(sub.as_str().len() <= 16, "{}", sub.as_str());
     // a start 300 m away reads in km with a decimal, not in metres
     let start = app.courses.as_deref().unwrap().list.get(0).unwrap().start().unwrap();
     app.courses.as_deref_mut().unwrap().from = Some((start.0 + 27_000, start.1));
     let near = app.course_sub(0, "5.0 KM");
-    assert_eq!(near.as_str(), "5.0 KM 0.3 AWAY");
+    assert_eq!(near.as_str(), "5.0 KM 0.3 away");
     app.courses.as_deref_mut().unwrap().from = Some(from);
     // opened again with a length still to measure: the sort waits, and every length stays with its own file
     let lens: Vec<_> = (0..c_len(&app)).map(|i| entry(&app, i)).collect();

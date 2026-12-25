@@ -95,7 +95,7 @@ impl Ahead {
         let mut n = Line::<4>::new();
         if self.metres && self.left >= 1000 {
             n.push_u32((self.left / 1000).min(99)); // off course by kilometres: "1KM" .. "99KM"
-            n.push_str("KM");
+            n.push_str("km");
         } else {
             n.push_u32(self.left);
             n.push_str(if self.metres { "M" } else { "S" });
@@ -225,7 +225,7 @@ impl App {
         match (self.today(), self.plan.day) {
             (Some(p), _) => {
                 push_hm(&mut hm, p.total_s);
-                let name = if p.name.as_str().is_empty() { "WORKOUT" } else { p.name.as_str() };
+                let name = if p.name.as_str().is_empty() { "Workout" } else { p.name.as_str() };
                 ui::draw_today(
                     c,
                     ui::Today::Planned(name, hm.as_str(), &p.prof, self.workout_done(self.today_index())),
@@ -251,14 +251,14 @@ impl App {
         let Some(p) = self.plan.calendar.get(k).copied() else { return };
         let running = self.plan.running();
         if running && self.plan.file != Some(p.file) {
-            return self.say("WORKOUT RUNNING");
+            return self.say("Workout running");
         }
         if !running {
             let vol = &mut emmc::Volume(&mut self.emmc, b);
             let Some(w) =
                 fat::Fat::mount(vol).ok().and_then(|mut fat| storage::workout_file::load(&mut fat, vol, &p.file))
             else {
-                return self.say("UNREADABLE");
+                return self.say("Unreadable");
             };
             (self.plan.workout, self.plan.file, self.plan.player) = (w, Some(p.file), None);
             self.plan.planned = true;
@@ -368,19 +368,19 @@ impl App {
                     l.push_str(" ");
                     l.push_str(t.word());
                 }
-                _ => l.push_str("OFF COURSE"),
+                _ => l.push_str("Off course"),
             }
             return l;
         }
         let Some(s) = self.plan.steps().get(a.next) else {
             let mut l = Line::<24>::new();
-            l.push_str("LAST STEP");
+            l.push_str("Last step");
             return l;
         };
         let build = |prefix: bool, unit: bool| {
             let mut l = Line::<24>::new();
             if prefix {
-                l.push_str("NEXT ");
+                l.push_str("Next ");
             }
             match s.target.range(&self.settings.zones()) {
                 Some((lo, hi)) => {
@@ -388,12 +388,12 @@ impl App {
                     if unit {
                         l.push_str(match s.target.kind {
                             Kind::Power => "W",
-                            Kind::Hr => "BPM",
-                            _ => "RPM",
+                            Kind::Hr => "bpm",
+                            _ => "rpm",
                         });
                     }
                 }
-                None => l.push_str("OPEN"),
+                None => l.push_str("Open"),
             }
             l.push_str(" ");
             match s.len {
@@ -402,7 +402,7 @@ impl App {
                     push_km(&mut l, m);
                     l.push_str("K");
                 }
-                Length::Open => l.push_str("LAP"),
+                Length::Open => l.push_str("Lap"),
             }
             l
         };
@@ -430,7 +430,7 @@ impl App {
                 if self.plan.planned && 5 * u64::from(self.plan.ran_s) >= 4 * u64::from(total) {
                     self.plan.played = file.map(|f| (self.date, f));
                 }
-                l.push_str("WORKOUT DONE")
+                l.push_str("Workout done")
             }
             // the strip announced it (a Lap skip or the start had none): no banner, the beep stays
             workout::Event::Step(_)
@@ -446,7 +446,7 @@ impl App {
                 if let Some(s) = steps.get(i) {
                     self.push_target(&mut l, s, true);
                     if s.len == storage::workout_file::Length::Open {
-                        l.push_str(" LAP");
+                        l.push_str(" Lap");
                     }
                 }
             }
@@ -459,7 +459,7 @@ impl App {
     pub(crate) fn push_target<const N: usize>(&self, l: &mut Line<N>, s: &storage::workout_file::Step, unit: bool) {
         use storage::workout_file::Kind;
         let Some((lo, hi)) = s.target.range(&self.settings.zones()) else {
-            return l.push_str("OPEN");
+            return l.push_str("Open");
         };
         l.push_u32(u32::from(lo));
         if hi != lo {
@@ -469,8 +469,8 @@ impl App {
         if unit {
             l.push_str(match s.target.kind {
                 Kind::Power => "W",
-                Kind::Hr => "BPM",
-                _ => "RPM",
+                Kind::Hr => "bpm",
+                _ => "rpm",
             });
         }
     }
@@ -499,7 +499,7 @@ impl App {
         let mut head = Line::<8>::new();
         match s.target.range(&self.settings.zones()) {
             Some((lo, hi)) => head.push_u32(u32::from(lo).midpoint(u32::from(hi))),
-            None => head.push_str("OPEN"),
+            None => head.push_str("Open"),
         }
         let mut tail = Line::<8>::new();
         match s.len {
@@ -518,7 +518,7 @@ impl App {
                 tail.push_str(digit(m / 100));
                 tail.push_str("K");
             }
-            Length::Open => tail.push_str("LAP"),
+            Length::Open => tail.push_str("Lap"),
         }
         l.push_str(head.as_str());
         if head.as_str().len() + 1 + tail.as_str().len() <= 8 {
@@ -535,9 +535,9 @@ impl App {
             Length::Time(t) => push_clock(label, t),
             Length::Distance(m) => {
                 push_km(label, m);
-                label.push_str(" KM");
+                label.push_str(" km");
             }
-            Length::Open => label.push_str("LAP"),
+            Length::Open => label.push_str("Lap"),
         }
         self.push_target(value, s, true);
         workout::level(s, &self.settings.zones()).1
@@ -556,7 +556,7 @@ impl App {
                 l.push_str("/");
                 l.push_u32(steps.len() as u32);
             }
-            (Field::Workout, None) if self.plan.player.is_some() => l.push_str("DONE"),
+            (Field::Workout, None) if self.plan.player.is_some() => l.push_str("Done"),
             (Field::Workout, None) => match self.today() {
                 Some(p) => push_hm(&mut l, p.total_s),
                 None => l.push_str("--"),
@@ -564,7 +564,7 @@ impl App {
             (Field::StepTarget, Some((_, i))) => self.push_target_field(&mut l, steps.get(i).unwrap_or(&OPEN)),
             (Field::NextStep, Some((_, i))) => match steps.get(i + 1) {
                 Some(s) => self.push_next(&mut l, s),
-                None => l.push_str("END"),
+                None => l.push_str("End"),
             },
             (Field::WorkoutLeft, Some((p, _))) => {
                 let total = workout::graph_total_s(steps);
@@ -573,7 +573,7 @@ impl App {
             (Field::StepTime, Some((p, _))) => match p.left(steps, self.ride.dist_m()) {
                 Left::Time(t) => push_duration(&mut l, t, false),
                 Left::Distance(m) => push_km(&mut l, m),
-                Left::Lap => l.push_str("LAP"),
+                Left::Lap => l.push_str("Lap"),
                 Left::Done => l.push_str("--"),
             },
             _ => l.push_str("--"),
@@ -666,7 +666,7 @@ impl App {
         let (mut title, mut tag) = (Line::<12>::new(), Line::<6>::new());
         match g.kind {
             _ if g.pace.is_some() => {
-                title.push_str("TOP");
+                title.push_str("Top");
                 if let Some(s) = g.pace.filter(|&s| s > 0) {
                     title.push_str(" ");
                     title.push_u32(u32::from(s) / 60);
@@ -680,9 +680,9 @@ impl App {
                 }
             }
             Kind::Hr => title.push_str("HR"),
-            Kind::Cadence => title.push_str("RPM"),
+            Kind::Cadence => title.push_str("rpm"),
             _ => {
-                title.push_str("POWER ");
+                title.push_str("Power ");
                 title.push_str(WKT_AVGS.get(g.avg).copied().unwrap_or(""));
             }
         }
@@ -702,7 +702,7 @@ impl App {
                     target.push_u32(u32::from(hi));
                 }
             }
-            None if g.step => target.push_str("OPEN"),
+            None if g.step => target.push_str("Open"),
             None => {}
         }
         if let Some((kind, (lo, hi))) = g.second {
@@ -715,8 +715,8 @@ impl App {
             }
             target.push_str(match kind {
                 storage::workout_file::Kind::Power => "W",
-                storage::workout_file::Kind::Hr => "BPM",
-                _ => "RPM",
+                storage::workout_file::Kind::Hr => "bpm",
+                _ => "rpm",
             });
         }
         let bar = g.bar(ui::gauge_cols(bx), &self.settings.zones());

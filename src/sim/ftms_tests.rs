@@ -84,7 +84,7 @@ fn the_trainer_and_the_phone_at_once() {
     assert_eq!(app.trainer.reading.modes, Some(7), "its Feature: resistance, power, simulation");
     let row =
         app.menu_row(Menu::Sensors, super::tests::row_in(&app, Menu::Sensors, crate::menu::Row::BtTrainer)).unwrap();
-    assert_eq!((row.0.as_str(), row.1.as_str()), ("BT TRAINER", "LINKED"));
+    assert_eq!((row.0.as_str(), row.1.as_str()), ("BT trainer", "Linked"));
     // the phone's media keys and the trainer's data together: a notification still reaches the phone's code
     app.media(&mut sim, crate::phone::Media::PlayPause, false);
     run(&mut sim, &mut app, 500);
@@ -212,7 +212,7 @@ fn no_control_reads_on() {
     assert_eq!(app.live.get(Metric::Power), Some(150));
     let row =
         app.menu_row(Menu::Sensors, super::tests::row_in(&app, Menu::Sensors, crate::menu::Row::BtTrainer)).unwrap();
-    assert_eq!(row.1.as_str(), "NO CONTROL");
+    assert_eq!(row.1.as_str(), "No control");
 }
 
 /// A chip that cannot hold the two links: `sd_ble_enable` NO_MEM after the configuration (or the configuration
@@ -242,7 +242,7 @@ fn a_chip_without_room_for_two_links_keeps_the_phone() {
         let row = app
             .menu_row(Menu::Sensors, super::tests::row_in(&app, Menu::Sensors, crate::menu::Row::BtTrainer))
             .unwrap();
-        assert_eq!(row.1.as_str(), "NO LINK");
+        assert_eq!(row.1.as_str(), "No link");
         let bt = super::tests::row_in(&app, Menu::Sensors, crate::menu::Row::BtTrainer);
         app.activate(&mut sim, Menu::Sensors, bt);
         run(&mut sim, &mut app, 3000);

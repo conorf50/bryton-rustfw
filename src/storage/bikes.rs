@@ -49,7 +49,7 @@ pub const BIKES: usize = 3;
 pub const PARTS: usize = 5;
 
 /// The parts' names (BRAKES: the brake pads; "BRAKE PADS" and a distance do not fit a menu row).
-pub const PART_NAMES: [&str; PARTS] = ["CHAIN", "CASSETTE", "TYRE F", "TYRE R", "BRAKES"];
+pub const PART_NAMES: [&str; PARTS] = ["Chain", "Cassette", "Tyre F", "Tyre R", "Brakes"];
 
 /// SERVICE EVERY's choices, km (0: OFF).
 pub const EVERY_KM: [u16; 11] = [0, 500, 1000, 1500, 2000, 3000, 4000, 5000, 6000, 8000, 10_000];

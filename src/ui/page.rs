@@ -177,13 +177,13 @@ impl Page {
     /// matched by their field: no field has more unreadable cells after it than before.
     fn checked(&self, after: Page) -> Result<Page, &'static str> {
         if !after.well_formed() {
-            Err("NO ROOM")
+            Err("No room")
         } else if !after.roomy()
             || (0..after.cells()).any(|k| {
                 after.misfit(k) && after.fields.get(k).is_none_or(|&f| after.misfits_of(f) > self.misfits_of(f))
             })
         {
-            Err("TOO SMALL")
+            Err("Too small")
         } else {
             Ok(after)
         }
@@ -217,12 +217,12 @@ impl Page {
     /// assert_eq!(p.split_across(0, Hr), Err("2 A ROW AT MOST"));
     /// ```
     pub fn split_across(&self, k: usize, new: Field) -> Result<Page, &'static str> {
-        let (r, _) = self.place(k).ok_or("NO BOX")?;
+        let (r, _) = self.place(k).ok_or("No box")?;
         if self.cells() >= CELLS {
             return Err("8 BOXES AT MOST");
         }
         let mut p = *self;
-        let row = p.rows.get_mut(r).ok_or("NO BOX")?;
+        let row = p.rows.get_mut(r).ok_or("No box")?;
         if row.1 >= ROW_CELLS {
             return Err("2 A ROW AT MOST");
         }
@@ -243,7 +243,7 @@ impl Page {
     // Indexing: r < ROWS (from place); r + 1 < ROWS since fewer than ROWS rows are used (checked first).
     #[allow(clippy::indexing_slicing)]
     pub fn split_down(&self, k: usize, new: Field) -> Result<Page, &'static str> {
-        let (r, _) = self.place(k).ok_or("NO BOX")?;
+        let (r, _) = self.place(k).ok_or("No box")?;
         if self.cells() >= CELLS {
             return Err("8 BOXES AT MOST");
         }
@@ -283,10 +283,10 @@ impl Page {
     // Indexing: r < ROWS (from place); other is the neighbour row of r among the used rows (at least two).
     #[allow(clippy::indexing_slicing)]
     pub fn merge(&self, k: usize) -> Result<(Page, usize), &'static str> {
-        let (r, j) = self.place(k).ok_or("NO BOX")?;
+        let (r, j) = self.place(k).ok_or("No box")?;
         let mut p = *self;
         let first = self.first_of(r);
-        let keep = *self.fields.get(k).ok_or("NO BOX")?;
+        let keep = *self.fields.get(k).ok_or("No box")?;
         if let Some(row) = p.rows.get_mut(r).filter(|x| x.1 > 1) {
             row.1 -= 1;
             p.remove_fields(first + 1 - j.min(1), 1); // the other cell of the row
@@ -297,12 +297,12 @@ impl Page {
         }
         let rows = self.used().len();
         if rows < 2 {
-            return Err("ONE BOX");
+            return Err("One box");
         }
         let other = if r + 1 < rows { r + 1 } else { r - 1 };
         let (top, gone) = (r.min(other), r.max(other));
         let at = self.first_of(top);
-        let (Some(&(rs, _)), Some(&(os, oc))) = (self.rows.get(r), self.rows.get(other)) else { return Err("ONE BOX") };
+        let (Some(&(rs, _)), Some(&(os, oc))) = (self.rows.get(r), self.rows.get(other)) else { return Err("One box") };
         p.remove_fields(at, 1 + usize::from(oc));
         p.insert_field(at, keep);
         if let Some(x) = p.rows.get_mut(top) {
@@ -319,18 +319,18 @@ impl Page {
 
     /// Cell `k`'s row one share taller (`taller`) or shorter, [`SHARE`] to 1, the others keeping theirs.
     pub fn resize(&self, k: usize, taller: bool) -> Result<Page, &'static str> {
-        let (r, _) = self.place(k).ok_or("NO BOX")?;
+        let (r, _) = self.place(k).ok_or("No box")?;
         let mut p = *self;
-        let Some(row) = p.rows.get_mut(r) else { return Err("NO BOX") };
+        let Some(row) = p.rows.get_mut(r) else { return Err("No box") };
         let s = &mut row.0;
         *s = match (taller, *s) {
-            (true, SHARE) => return Err("TALLEST"),
-            (false, 1) => return Err("SHORTEST"),
+            (true, SHARE) => return Err("Tallest"),
+            (false, 1) => return Err("Shortest"),
             (true, s) => s + 1,
             (false, s) => s - 1,
         };
         if self.used().len() == 1 {
-            return Err("ONE ROW");
+            return Err("One row");
         }
         self.checked(p)
     }
@@ -373,12 +373,12 @@ impl Page {
 
     /// Cell `k` showing `f`, if it is readable there.
     pub fn with_field(&self, k: usize, f: Field) -> Result<Page, &'static str> {
-        let b = self.cell_box(k).ok_or("NO BOX")?;
+        let b = self.cell_box(k).ok_or("No box")?;
         if !fits(f, b) {
-            return Err("TOO SMALL");
+            return Err("Too small");
         }
         let mut p = *self;
-        *p.fields.get_mut(k).ok_or("NO BOX")? = f;
+        *p.fields.get_mut(k).ok_or("No box")? = f;
         Ok(p)
     }
 }
@@ -913,8 +913,8 @@ mod tests {
     #[test]
     fn edits_keep_the_page_readable() {
         let one = Page::preset(1, F).unwrap();
-        assert_eq!(one.merge(0), Err("ONE BOX"));
-        assert_eq!(one.resize(0, true), Err("ONE ROW"));
+        assert_eq!(one.merge(0), Err("One box"));
+        assert_eq!(one.resize(0, true), Err("One row"));
         // down to eight cells, then no more
         let full = Page::preset(14, F).unwrap();
         assert_eq!(full.split_down(0, Hr), Err("8 BOXES AT MOST"));
@@ -924,7 +924,7 @@ mod tests {
             p = p.split_down(k, F[k + 1]).unwrap();
         }
         assert_eq!((p.used().len(), p.split_down(0, Hr)), (5, Err("5 ROWS AT MOST")));
-        assert_eq!(p.resize(0, true).and_then(|p| p.resize(0, true)), Err("TOO SMALL"), "the others under 3x");
+        assert_eq!(p.resize(0, true).and_then(|p| p.resize(0, true)), Err("Too small"), "the others under 3x");
         // merging every cell in turn ends at one box, the first field kept
         let mut p = full;
         while p.cells() > 1 {
@@ -937,9 +937,9 @@ mod tests {
         let two = one.split_down(0, Hr).unwrap();
         assert!(two.with_field(0, Map).is_ok() && two.with_field(0, Graph).is_ok());
         let three = two.split_down(1, Dist).unwrap();
-        assert_eq!(three.with_field(1, Map), Err("TOO SMALL"));
+        assert_eq!(three.with_field(1, Map), Err("Too small"));
         let quarter = Page::preset(4, F).unwrap();
-        assert_eq!(quarter.with_field(0, Map), Err("TOO SMALL"));
+        assert_eq!(quarter.with_field(0, Map), Err("Too small"));
         assert_eq!(
             quarter.with_field(0, Graph),
             Ok(Page { fields: [Graph, Hr, Power, Cadence, Dist, Timer, Ascent, Grade], ..quarter })

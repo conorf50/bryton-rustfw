@@ -62,7 +62,7 @@ impl App {
                 l.push_str(kind.short());
                 l.push_str(" ");
                 l.push_u32(u32::from(id.device));
-                l.push_str(" FOUND\nSTART: PAIR"); // the longest, SPD+CAD 65535, with the notes' time: 37 of 40
+                l.push_str(" found\nStart: pair"); // the longest, SPD+CAD 65535, with the notes' time: 37 of 40
                 self.notice(l.as_str());
             }
         }

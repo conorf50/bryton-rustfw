@@ -50,19 +50,19 @@ pub fn draw_screen(
     (ready, partial, hr_est): (bool, bool, bool),
     date: &str,
 ) {
-    draw_title(c, "TRAINING LOAD");
+    draw_title(c, "Training load");
     if ready {
         let sty = |fg| Style { fg, ..LABEL };
         draw(c, &sty(ACCENT), 8, LIST_Y + 2, Align::Left, "CTL");
         draw(c, &sty(YELLOW), 8 + 4 * 12, LIST_Y + 2, Align::Left, "ATL");
         draw(c, &sty(GREEN), 8 + 8 * 12, LIST_Y + 2, Align::Left, "TSB");
-        draw_in(c, &sty(GREY), 140, LIST_Y + 2, W - 148, Align::Right, if partial { "PARTIAL" } else { "90 D" });
+        draw_in(c, &sty(GREY), 140, LIST_Y + 2, W - 148, Align::Right, if partial { "Partial" } else { "90 D" });
     } else {
-        draw_in(c, &LABEL, 0, LIST_Y + 2, W, Align::Centre, "READ RIDES FIRST");
+        draw_in(c, &LABEL, 0, LIST_Y + 2, W, Align::Centre, "Read rides first");
     }
     if hr_est {
         let (x, y) = (W - 8 - 6 * 12, READ_Y + 2 * READ_H);
-        draw_in(c, &Style { fg: GREY, ..LABEL }, x, y, 6 * 12, Align::Right, "HR EST");
+        draw_in(c, &Style { fg: GREY, ..LABEL }, x, y, 6 * 12, Align::Right, "HR est");
     }
     draw_plot(c, d);
     draw_cursor(c, d, cursor, date);
@@ -150,7 +150,7 @@ pub fn draw_cursor(c: &mut impl Canvas, d: &[Day; SHOWN], cursor: usize, date: &
     let form = if day.tsb < 0 { RED } else { GREEN };
     draw_in(c, &sty(form), 8, READ_Y + 2 * READ_H, 112, Align::Left, num("TSB", i32::from(day.tsb)).as_str());
     // one word from the form, labelled so it is not taken for a maker's training status
-    draw_in(c, &sty(GREY), 8, READ_Y + 3 * READ_H, 60, Align::Left, "FORM");
+    draw_in(c, &sty(GREY), 8, READ_Y + 3 * READ_H, 60, Align::Left, "Form");
     draw_in(
         c,
         &sty(crate::load::form_color(day.tsb)),

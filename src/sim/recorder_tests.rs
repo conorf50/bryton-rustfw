@@ -24,7 +24,7 @@ fn a_ride_reset_resumed_and_saved() {
     sim2.backup = sim.backup;
     let mut app = App::start(&mut sim2, None);
     run(&mut sim2, &mut app, 1000);
-    assert!(app.notes.list[0].as_str().ends_with("RIDE RESUMED"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Ride resumed"), "{}", app.notes.list[0].as_str());
     assert_eq!(app.ride.state(), ride::State::Paused);
     let back = app.ride.timer_s();
     assert!(back <= timer && back + 60 >= timer, "timer {back} of {timer}");
@@ -35,7 +35,7 @@ fn a_ride_reset_resumed_and_saved() {
     app.press(&mut sim2, Press::Short(Key::Start)); // pause
     save_ride(&mut sim2, &mut app); // end
     run(&mut sim2, &mut app, 2000);
-    assert!(app.notes.list[0].as_str().ends_with("RIDE SAVED"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Ride saved"), "{}", app.notes.list[0].as_str());
     assert_eq!(sim2.backup[RIDE_BKP], 0);
     let lost = crate::fat::write::tests::fsck(&sim2.emmc.image).unwrap();
     assert_eq!(lost, 0);
@@ -65,7 +65,7 @@ fn read_only_build_does_not_touch_the_card() {
     let cmds = sim.emmc.cmds.len();
     app.press(&mut sim, Press::Short(Key::Start));
     run(&mut sim, &mut app, 20_000);
-    assert!(app.notes.list[0].as_str().ends_with("NOT RECORDING"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Not recording"), "{}", app.notes.list[0].as_str());
     assert_eq!(sim.emmc.cmds.len(), cmds, "no card work during the ride");
     assert!(sim.emmc.cmds.iter().all(|c| !matches!(c.0, 24 | 25)), "no write command");
 }
@@ -91,7 +91,7 @@ fn a_read_only_build_leaves_the_open_ride_marker() {
     assert_eq!(sim2.backup[RIDE_BKP], RIDE_OPEN, "the marker kept");
     let (mut sim3, mut app) = reboot(&mut sim2, 5);
     run(&mut sim3, &mut app, 1000);
-    assert!(app.notes.list[0].as_str().ends_with("RIDE RESUMED"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Ride resumed"), "{}", app.notes.list[0].as_str());
 }
 
 /// The record times of the ride file at `path` on the volume `img`.
@@ -135,14 +135,14 @@ fn an_indoor_ride_resumes_indoor_and_saves_as_indoor_cycling() {
     run(&mut sim, &mut app, 150_000);
     let (mut sim2, mut app) = reboot(&mut sim, 3);
     run(&mut sim2, &mut app, 1000);
-    assert!(app.notes.list[0].as_str().ends_with("RIDE RESUMED"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Ride resumed"), "{}", app.notes.list[0].as_str());
     assert!(app.indoors(), "indoor again, from the record");
     app.press(&mut sim2, Press::Short(Key::Start)); // resume
     run(&mut sim2, &mut app, 30_000); // under TRAINER_QUIET_S: still indoor
     app.press(&mut sim2, Press::Short(Key::Start));
     save_ride(&mut sim2, &mut app);
     run(&mut sim2, &mut app, 2000);
-    assert!(app.notes.list[0].as_str().ends_with("RIDE SAVED"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Ride saved"), "{}", app.notes.list[0].as_str());
     let name = std::string::String::from_utf8(app.rec.clean.name().to_vec()).unwrap();
     let field = crate::fit::tests::field;
     for path in [std::format!("Activities/{name}.fit"), std::format!("Rustfw/Activities/{name}.fit")] {
@@ -174,7 +174,7 @@ fn off_mid_ride_keeps_every_second() {
     assert!(sim.standby);
     let (mut sim, mut app) = reboot(&mut sim, 5);
     run(&mut sim, &mut app, 1000);
-    assert!(app.notes.list[0].as_str().ends_with("RIDE RESUMED"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Ride resumed"), "{}", app.notes.list[0].as_str());
     assert!(app.ride.timer_s().abs_diff(timer) <= 1, "timer {} of {timer}", app.ride.timer_s());
 }
 
@@ -220,12 +220,12 @@ fn a_full_copy_that_fails_never_stops_the_ride() {
     app.press(&mut sim, Press::Short(Key::Start));
     let name = crate::recorder::ride_name(app.rec_time().0);
     run(&mut sim, &mut app, 90_000);
-    assert!(app.notes.list.iter().any(|n| n.as_str().ends_with("NO FULL COPY")));
+    assert!(app.notes.list.iter().any(|n| n.as_str().ends_with("No full copy")));
     assert_ne!(app.strip.rec, Rec::NotSaving);
     app.press(&mut sim, Press::Short(Key::Start)); // pause
     save_ride(&mut sim, &mut app); // end
     run(&mut sim, &mut app, 2000);
-    assert!(app.notes.list[0].as_str().ends_with("RIDE SAVED"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Ride saved"), "{}", app.notes.list[0].as_str());
     assert_eq!(sim.backup[RIDE_BKP], 0, "nothing left open");
     let path = std::format!("Activities/{}.fit", core::str::from_utf8(&name).unwrap());
     assert!(record_times(&sim.emmc.image, &path).len() >= 89);
@@ -255,7 +255,7 @@ fn a_failing_recorder_shows() {
         .filter(|&(x, y)| sim.screen[(y * W + x) as usize] == crate::ui::RED)
         .count();
     assert!((20..60).contains(&red), "a cross, not a dot: {red} red pixels");
-    assert!(app.notes.list[0].as_str().ends_with("NOT SAVING"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Not saving"), "{}", app.notes.list[0].as_str());
     sim.emmc.dead = false;
     run(&mut sim, &mut app, 10_000); // tried again after 5 s
     assert_ne!(app.strip.rec, Rec::NotSaving);
@@ -281,12 +281,12 @@ fn start_while_the_card_failed_at_boot() {
     run(&mut sim, &mut app, 3000);
     sim.emmc.dead = false;
     run(&mut sim, &mut app, 10_000);
-    assert!(app.notes.list.iter().any(|n| n.as_str().ends_with("RIDE RESUMED")), "{:?}", app.notes.list[0].as_str());
+    assert!(app.notes.list.iter().any(|n| n.as_str().ends_with("Ride resumed")), "{:?}", app.notes.list[0].as_str());
     assert_eq!((app.ride.state(), app.ride_started), (ride::State::Paused, RideStart::new((2026, 10, 23), (9, 0))));
     assert!(app.ride.timer_s() + 60 >= timer);
     save_ride(&mut sim, &mut app); // end
     run(&mut sim, &mut app, 2000);
-    assert!(app.notes.list[0].as_str().ends_with("RIDE SAVED"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Ride saved"), "{}", app.notes.list[0].as_str());
     assert_eq!(crate::fat::write::tests::fsck(&sim.emmc.image), Ok(0));
 }
 
@@ -318,17 +318,17 @@ fn the_card_answers_late_at_boot_without_start() {
         sim.emmc.dead = false;
         run(&mut sim, &mut app, 15_000);
         let notes: Vec<_> = app.notes.list.iter().map(|n| n.as_str()).collect();
-        assert!(notes.iter().any(|n| n.ends_with("RIDE RESUMED")), "{late_ms} ms: {notes:?}");
+        assert!(notes.iter().any(|n| n.ends_with("Ride resumed")), "{late_ms} ms: {notes:?}");
         assert_eq!(sim.backup[RIDE_BKP], RIDE_OPEN, "{late_ms} ms: the ride open again");
         assert_eq!(app.ride.state(), ride::State::Paused, "{late_ms} ms");
         assert!(app.ride.timer_s() + 60 >= timer, "{late_ms} ms");
         // a further reset before the save: it comes back again
         let (mut sim, mut app) = reboot(&mut sim, 5);
         run(&mut sim, &mut app, 1000);
-        assert!(app.notes.list[0].as_str().ends_with("RIDE RESUMED"), "{late_ms} ms: {}", app.notes.list[0].as_str());
+        assert!(app.notes.list[0].as_str().ends_with("Ride resumed"), "{late_ms} ms: {}", app.notes.list[0].as_str());
         save_ride(&mut sim, &mut app); // end
         run(&mut sim, &mut app, 2000);
-        assert!(app.notes.list[0].as_str().ends_with("RIDE SAVED"), "{late_ms} ms: {}", app.notes.list[0].as_str());
+        assert!(app.notes.list[0].as_str().ends_with("Ride saved"), "{late_ms} ms: {}", app.notes.list[0].as_str());
         assert_eq!(sim.backup[RIDE_BKP], 0);
         let path = std::format!("Activities/{}.fit", core::str::from_utf8(&name).unwrap());
         let times = record_times(&sim.emmc.image, &path);
@@ -360,7 +360,7 @@ fn the_full_copy_resumes_when_its_record_reads_late() {
         let (mut sim, mut app) = reboot(&mut sim, 3);
         sim.emmc.unreadable.push(lba..lba + 6);
         run(&mut sim, &mut app, 1000);
-        assert!(app.notes.list[0].as_str().ends_with("RIDE RESUMED"), "{late_ms} ms: {}", app.notes.list[0].as_str());
+        assert!(app.notes.list[0].as_str().ends_with("Ride resumed"), "{late_ms} ms: {}", app.notes.list[0].as_str());
         run(&mut sim, &mut app, late_ms);
         assert!(app.rec.full_pending, "{late_ms} ms: still pending while its record does not read");
         sim.emmc.unreadable.clear();
@@ -368,7 +368,7 @@ fn the_full_copy_resumes_when_its_record_reads_late() {
         assert!(!app.rec.full_pending && app.rec.full.phase() != recorder::Phase::Done, "{late_ms} ms: reopened");
         save_ride(&mut sim, &mut app); // end
         run(&mut sim, &mut app, 3000);
-        assert!(app.notes.list[0].as_str().ends_with("RIDE SAVED"), "{late_ms} ms: {}", app.notes.list[0].as_str());
+        assert!(app.notes.list[0].as_str().ends_with("Ride saved"), "{late_ms} ms: {}", app.notes.list[0].as_str());
         let path = std::format!("Activities/{}.fit", core::str::from_utf8(&name).unwrap());
         let times = record_times(&sim.emmc.image, &path);
         assert!(times.len() >= 60, "{late_ms} ms: {} records", times.len());
@@ -435,7 +435,7 @@ fn reliable_writes(stall: (u64, u64)) {
         let (mut sim, _) = start(Some(cut), stall);
         let (mut sim, mut app) = reboot(&mut sim, 2);
         run(&mut sim, &mut app, 1000);
-        let back = app.notes.list[0].as_str().ends_with("RIDE RESUMED");
+        let back = app.notes.list[0].as_str().ends_with("Ride resumed");
         resumed += usize::from(back);
         // once the ride's first checkpoint is on the card, every later cut resumes it: a cut that does not is a
         // ride lost (a cut before it finds no ride to resume, which is right: nothing was saved yet)
@@ -488,7 +488,7 @@ fn a_ride_starts_through_stalls_every_37_sectors() {
     app.press(&mut sim, Press::Short(Key::Start)); // pause
     save_ride(&mut sim, &mut app);
     run(&mut sim, &mut app, 10_000);
-    assert!(app.notes.list[0].as_str().ends_with("RIDE SAVED"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Ride saved"), "{}", app.notes.list[0].as_str());
     let times = record_times(&sim.emmc.image, &std::format!("Activities/{name}.fit"));
     let dropped = app.rec.clean.dropped;
     assert!(times.len() as u32 + dropped + 2 >= timer, "{} records, {dropped} dropped, of {timer} s", times.len());
@@ -519,7 +519,7 @@ fn a_prefix_torn_sector_never_loses_the_ride() {
         let mut sim = start(Some(cut));
         let (mut sim, mut app) = reboot(&mut sim, 2);
         run(&mut sim, &mut app, 1000);
-        let back = app.notes.list[0].as_str().ends_with("RIDE RESUMED");
+        let back = app.notes.list[0].as_str().ends_with("Ride resumed");
         resumed += usize::from(back);
         match (first, back) {
             (None, true) => first = Some(cut),
@@ -619,7 +619,7 @@ fn a_resume_after_a_partial_multi_sector_write() {
     let timer = app.ride.timer_s();
     let (mut sim, mut app) = reboot(&mut sim, 3);
     run(&mut sim, &mut app, 1000);
-    assert!(app.notes.list[0].as_str().ends_with("RIDE RESUMED"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Ride resumed"), "{}", app.notes.list[0].as_str());
     let back = app.ride.timer_s();
     assert!(back + 2 * crate::recorder::CHECKPOINT_S >= timer, "back at {back} of {timer}");
     app.press(&mut sim, Press::Short(Key::Start)); // ride on
@@ -722,7 +722,7 @@ fn end_ride_screen_by_keys() {
     app.press(&mut sim, Press::Long(Key::Start));
     app.press(&mut sim, Press::Short(Key::Lap)); // SAVE is the default; RESUME is one up
     app.press(&mut sim, Press::Short(Key::Start));
-    assert_eq!((app.screen(), app.ride.state()), (Screen::Ride(0), ride::State::Running), "RESUME");
+    assert_eq!((app.screen(), app.ride.state()), (Screen::Ride(0), ride::State::Running), "Resume");
     app.press(&mut sim, Press::Short(Key::Start)); // paused again
     // SAVE
     let name = app.rec.clean.name();
@@ -731,7 +731,7 @@ fn end_ride_screen_by_keys() {
     assert_eq!((app.screen(), app.ride.state()), (Screen::Summary, ride::State::Idle), "SAVE: the card, 2 keys, was 3");
     run(&mut sim, &mut app, 2000);
     sim.save("summary");
-    assert!(app.notes.list[0].as_str().ends_with("RIDE SAVED"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Ride saved"), "{}", app.notes.list[0].as_str());
     assert_eq!(places(&sim, name), [["Activities"], ["Rustfw/Activities"]]);
     assert_eq!(sim.backup[RIDE_BKP], 0);
     assert_eq!(crate::fat::write::tests::fsck(&sim.emmc.image), Ok(0));
@@ -766,7 +766,7 @@ fn discard_by_keys_moves_both_copies() {
     assert_eq!(app.screen(), Screen::End(2), "Back: KEEP");
     app.press(&mut sim, Press::Short(Key::Start));
     app.press(&mut sim, Press::Short(Key::Start));
-    assert_eq!((app.screen(), app.ride.state()), (Screen::End(2), ride::State::Paused), "KEEP");
+    assert_eq!((app.screen(), app.ride.state()), (Screen::End(2), ride::State::Paused), "Keep");
     app.press(&mut sim, Press::Short(Key::Start));
     for (k, want) in [(Key::Lap, 0), (Key::Lap, 0), (Key::Page, 2), (Key::Page, 2), (Key::Lap, 0)] {
         app.press(&mut sim, Press::Short(k));
@@ -775,7 +775,7 @@ fn discard_by_keys_moves_both_copies() {
     app.press(&mut sim, Press::Short(Key::Start));
     assert_eq!((app.screen(), app.ride.state()), (Screen::Main, ride::State::Idle), "discarded");
     run(&mut sim, &mut app, 2000);
-    assert!(app.notes.list[0].as_str().ends_with("RIDE DISCARDED"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Ride discarded"), "{}", app.notes.list[0].as_str());
     assert_eq!(places(&sim, name), [["Rustfw/Discarded"], ["Rustfw/Discarded/Full"]]);
     assert_eq!(sim.backup[RIDE_BKP], 0);
     assert_eq!(crate::fat::write::tests::fsck(&sim.emmc.image), Ok(0));
@@ -860,7 +860,7 @@ fn a_reset_on_the_end_screen_resumes_the_ride() {
         assert_eq!(sim.backup[RIDE_BKP], RIDE_OPEN, "the ride open");
         let (mut sim, mut app) = reboot(&mut sim, 5);
         run(&mut sim, &mut app, 1000);
-        assert!(app.notes.list[0].as_str().ends_with("RIDE RESUMED"), "{}", app.notes.list[0].as_str());
+        assert!(app.notes.list[0].as_str().ends_with("Ride resumed"), "{}", app.notes.list[0].as_str());
         assert_eq!(app.ride.state(), ride::State::Paused);
         assert_eq!(app.ride.timer_s(), timer, "every second: the pause was a checkpoint");
         save_ride(&mut sim, &mut app);
@@ -935,7 +935,7 @@ fn a_profile_set_while_paused_survives_a_switch_off() {
     app.power_off(&mut sim);
     let (mut sim2, mut app) = reboot(&mut sim, 3);
     run(&mut sim2, &mut app, 1000);
-    assert!(app.notes.list[0].as_str().ends_with("RIDE RESUMED"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Ride resumed"), "{}", app.notes.list[0].as_str());
     assert!(app.indoors(), "indoor, set while paused, from the record");
     app.press(&mut sim2, Press::Short(Key::Start));
     run(&mut sim2, &mut app, 150_000);
@@ -968,7 +968,7 @@ fn a_resumed_ride_takes_the_model_available_at_resume() {
     sim2.backup = sim.backup;
     let mut app = App::start(&mut sim2, None);
     run(&mut sim2, &mut app, 1000);
-    assert!(app.notes.list.iter().any(|n| n.as_str().ends_with("RIDE RESUMED")));
+    assert!(app.notes.list.iter().any(|n| n.as_str().ends_with("Ride resumed")));
     assert_eq!(app.rec.model, Some((settings.0, settings.1, false)), "what this start had at the resume");
     app.stock.start(app.date);
     while app.stock.status() == crate::stock::Status::Running {
@@ -1015,7 +1015,7 @@ fn the_strap_beats_go_into_the_full_copy() {
     app.press(&mut sim2, Press::Short(Key::Start));
     save_ride(&mut sim2, &mut app);
     run(&mut sim2, &mut app, 3000);
-    assert!(app.notes.list[0].as_str().ends_with("RIDE SAVED"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Ride saved"), "{}", app.notes.list[0].as_str());
 
     let rr = |dir| {
         let f = ride_file(&sim2, dir, name).unwrap();
@@ -1228,7 +1228,7 @@ fn auto_lap_by_distance_writes_a_lap_message_per_5_km() {
         if app.ride.laps() == 1 && !shot {
             shot = true;
             run(&mut sim, &mut app, 1000);
-            assert!(app.notes.text.as_str().starts_with("LAP 1 "), "{}", app.notes.text.as_str());
+            assert!(app.notes.text.as_str().starts_with("Lap 1 "), "{}", app.notes.text.as_str());
             assert_eq!(app.notes.kind, Banner::Summary);
             sim.save("auto_lap");
         }
@@ -1315,7 +1315,7 @@ fn a_ride_across_the_dst_change_keeps_its_name_and_times() {
     sim2.gnss.fix = Some(5000);
     let mut app = App::start(&mut sim2, None);
     run(&mut sim2, &mut app, 3000);
-    assert!(app.notes.list.iter().any(|n| n.as_str().ends_with("RIDE RESUMED")));
+    assert!(app.notes.list.iter().any(|n| n.as_str().ends_with("Ride resumed")));
     assert_eq!(app.rec.clean.name(), name, "the same file reopened");
     assert_eq!((app.settings.tz, app.strip.time), (crate::TZ_UTC + 4, (2, 2)), "the zone back from the file");
     assert_eq!(app.ride.state(), ride::State::Running, "gone on by itself at the fix's 18 km/h");
@@ -1323,7 +1323,7 @@ fn a_ride_across_the_dst_change_keeps_its_name_and_times() {
     app.press(&mut sim2, Press::Short(Key::Start)); // pause
     save_ride(&mut sim2, &mut app);
     run(&mut sim2, &mut app, 2000);
-    assert!(app.notes.list[0].as_str().ends_with("RIDE SAVED"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Ride saved"), "{}", app.notes.list[0].as_str());
     let path = std::format!("Activities/{}.fit", core::str::from_utf8(&name).unwrap());
     let times = record_times(&sim2.emmc.image, &path);
     assert!(times.windows(2).all(|p| p[1] > p[0]), "monotonic: {times:?}");
@@ -1353,7 +1353,7 @@ fn a_resumed_gravel_cx_or_commute_ride_keeps_its_profile() {
         run(&mut sim, &mut app, 150_000);
         let (mut sim2, mut app) = reboot(&mut sim, 3);
         run(&mut sim2, &mut app, 1000);
-        assert!(app.notes.list[0].as_str().ends_with("RIDE RESUMED"), "{}", app.notes.list[0].as_str());
+        assert!(app.notes.list[0].as_str().ends_with("Ride resumed"), "{}", app.notes.list[0].as_str());
         assert_eq!(app.ride_profile(), p, "from settings.bin, the record says ROAD");
         assert_eq!((app.ride_profile().pause_kmh(), app.ride_profile().auto_lap()), (p.pause_kmh(), p.auto_lap()));
         app.press(&mut sim2, Press::Short(Key::Start)); // resume
@@ -1386,7 +1386,7 @@ fn a_resumed_gravel_ride_without_its_settings_file_resumes_as_road() {
     run(&mut sim, &mut app, 150_000);
     let (mut sim2, mut app) = reboot(&mut sim, 3);
     run(&mut sim2, &mut app, 1000);
-    assert!(app.notes.list[0].as_str().ends_with("RIDE RESUMED"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Ride resumed"), "{}", app.notes.list[0].as_str());
     assert_eq!(app.ride_profile(), crate::ride::Profile::Road);
 }
 
@@ -1404,7 +1404,7 @@ fn a_ride_survives_a_power_loss_that_clears_the_backup_registers() {
         let mut app = App::start(&mut sim, None);
         assert!(!sim.rtc_stopped, "{torn}: the boot started the clock the loss stopped");
         run(&mut sim, &mut app, 10_000);
-        assert!(app.notes.list[0].as_str().ends_with("RIDE RESUMED"), "{torn}: {}", app.notes.list[0].as_str());
+        assert!(app.notes.list[0].as_str().ends_with("Ride resumed"), "{torn}: {}", app.notes.list[0].as_str());
         // back paused at its last checkpoint: nothing lost before it
         let (state, timer) = (app.ride.state(), app.ride.timer_s());
         assert!(state == crate::ride::State::Paused, "{torn}: {state:?}");
@@ -1414,7 +1414,7 @@ fn a_ride_survives_a_power_loss_that_clears_the_backup_registers() {
         app.press(&mut sim, Press::Short(Key::Start)); // pause
         save_ride(&mut sim, &mut app);
         run(&mut sim, &mut app, 5000);
-        assert!(app.notes.list[0].as_str().ends_with("RIDE SAVED"), "{torn}: {}", app.notes.list[0].as_str());
+        assert!(app.notes.list[0].as_str().ends_with("Ride saved"), "{torn}: {}", app.notes.list[0].as_str());
         let times = record_times(&sim.emmc.image, &std::format!("Activities/{name}.fit"));
         // in order, one a second, though the RTC the loss reset reads 2000-01-01
         assert!(times.windows(2).all(|p| p[1] == p[0] + 1), "{torn}: times in order, one a second");
@@ -1471,7 +1471,7 @@ fn a_fix_sets_a_clock_lost_with_the_backup_domain_between_rides() {
     let name = std::string::String::from(core::str::from_utf8(&app.rec.clean.name()).unwrap());
     save_ride(&mut sim, &mut app);
     run(&mut sim, &mut app, 5000);
-    assert!(app.notes.list[0].as_str().ends_with("RIDE SAVED"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Ride saved"), "{}", app.notes.list[0].as_str());
     assert!(name.starts_with("261111"), "named in the current year: {name}");
     let times = record_times(&sim.emmc.image, &std::format!("Activities/{name}.fit"));
     let fit_now = crate::fit::fit_time(crate::from_epoch_s(now));
@@ -1483,7 +1483,7 @@ fn a_fix_sets_a_clock_lost_with_the_backup_domain_between_rides() {
     (sim.gnss.fix, sim.gnss_utc) = (Some(5000), Some(now));
     let mut app = App::start(&mut sim, None);
     run(&mut sim, &mut app, 10_000);
-    assert!(app.notes.list[0].as_str().ends_with("RIDE RESUMED"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Ride resumed"), "{}", app.notes.list[0].as_str());
     assert_eq!(sim.rtc_sets, 0, "a ride resumed: its clock left alone");
 
     // the RTC that will not run (no LSE): one try, the clock left as it reads
@@ -1562,7 +1562,7 @@ fn an_unread_record_after_a_power_loss_holds_stocks_import() {
     sim.emmc.unreadable.clear();
     run(&mut sim, &mut app, 30_000);
     let notes: Vec<_> = app.notes.list.iter().map(|n| n.as_str()).collect();
-    assert!(notes.iter().any(|n| n.ends_with("RIDE RESUMED")), "{notes:?}");
+    assert!(notes.iter().any(|n| n.ends_with("Ride resumed")), "{notes:?}");
     assert!(notes.iter().all(|n| !n.contains("IMPORTED")), "stock's settings over the ride's: {notes:?}");
     assert!(!app.settings_store.import_pending, "settled");
 }
@@ -1765,7 +1765,7 @@ fn a_reset_during_an_auto_pause_keeps_the_timer() {
     let timer = app.ride.timer_s();
     let (mut sim, mut app) = reboot(&mut sim, 3);
     run(&mut sim, &mut app, 1000);
-    assert!(app.notes.list[0].as_str().ends_with("RIDE RESUMED"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Ride resumed"), "{}", app.notes.list[0].as_str());
     assert_eq!((app.ride.state(), app.ride.timer_s()), (ride::State::Paused, timer), "the stop's timer");
     app.press(&mut sim, Press::Short(Key::Start)); // resume
     ride_passes(&mut sim, &mut app, 20_000, POLL_MS, 300, Some(200));
@@ -1795,7 +1795,7 @@ fn a_reset_mid_ride_goes_on_once_riding() {
     let before = app.ride.timer_s();
     let (mut sim, mut app) = reboot(&mut sim, 3);
     run(&mut sim, &mut app, 1000);
-    assert!(app.notes.list[0].as_str().ends_with("RIDE RESUMED"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Ride resumed"), "{}", app.notes.list[0].as_str());
     let back = app.ride.timer_s();
     assert!(back > 60 && back <= before && back + 60 >= before, "the checkpoint's timer: {back} of {before}");
     assert_eq!(app.ride.state(), ride::State::Paused);
@@ -1805,7 +1805,7 @@ fn a_reset_mid_ride_goes_on_once_riding() {
     sim.tones.clear();
     ride_passes(&mut sim, &mut app, 1000, POLL_MS, 300, Some(200));
     assert_eq!(app.ride.state(), ride::State::Running, "riding: gone on within the second");
-    assert_eq!(app.notes.text.as_str(), "RESUMED", "said as a Start resume");
+    assert_eq!(app.notes.text.as_str(), "Resumed", "said as a Start resume");
     assert!(sim.tones.windows(2).any(|w| w == [1800, 2600]), "BEEP_START: {:?}", sim.tones);
     assert!(app.ride.moving() && (back + 1..=back + 2).contains(&app.ride.timer_s()), "{}", app.ride.timer_s());
     ride_passes(&mut sim, &mut app, 30_000, POLL_MS, 300, Some(200));
@@ -1841,7 +1841,7 @@ fn resumed_after(stop_s: u64) -> (Sim, App) {
     ride_passes(&mut sim, &mut app, stop_s * 1000, POLL_MS, 0, None);
     let (mut sim, mut app) = reboot(&mut sim, 3);
     run(&mut sim, &mut app, 1000);
-    assert!(app.notes.list[0].as_str().ends_with("RIDE RESUMED"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Ride resumed"), "{}", app.notes.list[0].as_str());
     assert_eq!(app.ride.state(), ride::State::Paused);
     (sim, app)
 }
@@ -1888,7 +1888,7 @@ fn the_end_screen_holds_a_resumed_ride_across_a_reset() {
     assert_eq!(app.ride.state(), ride::State::Paused, "held: not gone on");
     let (mut sim, mut app) = reboot(&mut sim, 6);
     run(&mut sim, &mut app, 1000);
-    assert!(app.notes.list[0].as_str().ends_with("RIDE RESUMED"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Ride resumed"), "{}", app.notes.list[0].as_str());
     let timer = app.ride.timer_s();
     ride_passes(&mut sim, &mut app, 10_000, POLL_MS, 300, Some(200));
     assert_eq!((app.ride.state(), app.ride.timer_s()), (ride::State::Paused, timer), "held across the reset");
@@ -1950,7 +1950,7 @@ fn a_ride_paused_by_hand_stays_paused_after_a_reset_and_auto_pause_off_waits_for
     let timer = app.ride.timer_s();
     let (mut sim, mut app) = reboot(&mut sim, 3);
     run(&mut sim, &mut app, 1000);
-    assert!(app.notes.list[0].as_str().ends_with("RIDE RESUMED"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Ride resumed"), "{}", app.notes.list[0].as_str());
     ride_passes(&mut sim, &mut app, 10_000, POLL_MS, 300, Some(200));
     assert_eq!((app.ride.state(), app.ride.timer_s()), (ride::State::Paused, timer), "paused by hand: riding or not");
     app.press(&mut sim, Press::Short(Key::Start)); // resume
@@ -2042,7 +2042,7 @@ fn a_clock_step_across_a_reboot_resumes_at_the_checkpoint() {
     sim2.backup = sim.backup;
     let mut app = App::start(&mut sim2, None);
     run(&mut sim2, &mut app, 1000);
-    assert!(app.notes.list[0].as_str().ends_with("RIDE RESUMED"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Ride resumed"), "{}", app.notes.list[0].as_str());
     let back = app.ride.timer_s();
     assert!(back <= timer && back + 60 >= timer, "timer {back} of {timer}");
     run(&mut sim2, &mut app, 30_000);
@@ -2100,7 +2100,7 @@ fn a_cut_after_a_stall_resumes_at_the_last_checkpoint() {
         }
         let (mut sim, mut app) = reboot(&mut sim, 20);
         run(&mut sim, &mut app, 1000);
-        assert!(app.notes.list[0].as_str().ends_with("RIDE RESUMED"), "cut {cut}: {}", app.notes.list[0].as_str());
+        assert!(app.notes.list[0].as_str().ends_with("Ride resumed"), "cut {cut}: {}", app.notes.list[0].as_str());
         let back = app.ride.timer_s();
         let lost_from = if cut < first { t } else { timer };
         assert!(back <= timer && back + 60 >= lost_from, "cut {cut}: timer {back} of {timer} ({t} before the stall)");
@@ -2128,7 +2128,7 @@ fn the_utc_offset_is_not_learnt_mid_ride() {
     let name = std::string::String::from(core::str::from_utf8(&app.rec.clean.name()).unwrap());
     save_ride(&mut sim, &mut app);
     run(&mut sim, &mut app, 5000);
-    assert!(app.notes.list[0].as_str().ends_with("RIDE SAVED"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Ride saved"), "{}", app.notes.list[0].as_str());
     for path in [std::format!("Activities/{name}.fit"), std::format!("Rustfw/Activities/{name}.fit")] {
         let times = record_times(&sim.emmc.image, &path);
         assert!(times.len() >= 115, "{path}: {} records", times.len());
@@ -2151,13 +2151,13 @@ fn a_resume_with_the_clock_behind_keeps_every_second_in_the_full_copy() {
     let mut sim = sim2;
     let mut app = App::start(&mut sim, None);
     run(&mut sim, &mut app, 10_000);
-    assert!(app.notes.list[0].as_str().ends_with("RIDE RESUMED"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Ride resumed"), "{}", app.notes.list[0].as_str());
     app.press(&mut sim, Press::Short(Key::Start));
     run(&mut sim, &mut app, 480_000);
     app.press(&mut sim, Press::Short(Key::Start));
     save_ride(&mut sim, &mut app);
     run(&mut sim, &mut app, 5000);
-    assert!(app.notes.list[0].as_str().ends_with("RIDE SAVED"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Ride saved"), "{}", app.notes.list[0].as_str());
     let clean = record_times(&sim.emmc.image, &std::format!("Activities/{name}.fit"));
     let full = record_times(&sim.emmc.image, &std::format!("Rustfw/Activities/{name}.fit"));
     assert!(clean.len() >= 120 + 470, "{} clean records", clean.len());
@@ -2189,7 +2189,7 @@ fn summary_says_no_full_copy_when_it_was_lost_during_the_ride() {
 #[test]
 fn summary_says_part_or_not_recorded_on_a_card_that_fills() {
     use crate::ui::card::Save;
-    for (ms, want) in [(70_000, Save::Part), (0, Save::Failed("NOT RECORDED"))] {
+    for (ms, want) in [(70_000, Save::Part), (0, Save::Failed("Not recorded"))] {
         let mut sim = Sim::new(9, 0, 0);
         sim.emmc.image = crate::fat::tests::image();
         let mut app = App::start(&mut sim, None);
@@ -2204,12 +2204,12 @@ fn summary_says_part_or_not_recorded_on_a_card_that_fills() {
         }
         for _ in 0..40 {
             run(&mut sim, &mut app, 300_000); // the file's last cluster fills first
-            if app.notes.list.iter().any(|n| n.as_str().ends_with("CARD FULL")) {
+            if app.notes.list.iter().any(|n| n.as_str().ends_with("Card full")) {
                 break;
             }
         }
         assert!(
-            app.notes.list.iter().any(|n| n.as_str().ends_with("CARD FULL")),
+            app.notes.list.iter().any(|n| n.as_str().ends_with("Card full")),
             "{ms} {:?} {:?}",
             app.notes.list.iter().map(|n| n.as_str()).collect::<Vec<_>>(),
             app.rec.clean.phase()

@@ -109,7 +109,7 @@ fn edit_a_page_on_the_page() {
     assert!(app.file_untouched_since_start(&sim), "nothing written while editing");
     press(&mut sim, &mut app, Key::Back);
     assert_eq!(app.screen(), Screen::Ride(0), "Back keeps the changes, back on the page");
-    assert_eq!(app.notes.text.as_str(), "CHANGES KEPT");
+    assert_eq!(app.notes.text.as_str(), "Changes kept");
     assert_eq!(app.pages()[0], e.work);
     run(&mut sim, &mut app, 1100);
     super::tests::assert_consistent(&sim, &app);
@@ -163,7 +163,7 @@ fn drop_and_undo() {
     assert!(matches!(app.screen(), Screen::Menu(Menu::Edit(_), _)), "asked, not dropped yet");
     press(&mut sim, &mut app, Key::Start); // drop
     assert_eq!((app.screen(), app.pages()[1]), (Screen::Ride(1), before));
-    assert_eq!(app.notes.text.as_str(), "CHANGES DROPPED");
+    assert_eq!(app.notes.text.as_str(), "Changes dropped");
     run(&mut sim, &mut app, 500);
     assert_eq!(file(&sim), None, "nothing to write");
     super::tests::assert_consistent(&sim, &app);
@@ -189,7 +189,7 @@ fn never_while_recording() {
     app.press(&mut sim, Press::Long(Key::Page));
     assert!(!(0..app.rows(Menu::Ride(0))).any(|i| app.row(Menu::Ride(0), i) == Some(menu::Row::Open(Menu::Page(0)))));
     app.edit_page(&mut sim, 0, 0);
-    assert_eq!(app.notes.text.as_str(), "PAUSE TO EDIT");
+    assert_eq!(app.notes.text.as_str(), "Pause to edit");
     press(&mut sim, &mut app, Key::Start); // PAUSE (the ride menu's first row)
     assert_eq!(app.ride.state(), ride::State::Paused);
     to_row(&mut sim, &mut app, menu::Row::Open(Menu::Page(0)));
@@ -262,7 +262,7 @@ fn pages_added_and_deleted() {
     app.edit_page(&mut sim, 0, 0);
     app.open(Screen::Menu(Menu::Edit(0), 8));
     app.input(&mut sim, Input::Select);
-    assert_eq!((app.page_count(), app.notes.text.as_str()), (1, "ONE PAGE AT LEAST"));
+    assert_eq!((app.page_count(), app.notes.text.as_str()), (1, "One page at least"));
 }
 
 /// Pages made in the editor, saved, for the README: three rows of two, a big graph over four values.
@@ -521,7 +521,7 @@ fn a_read_only_edit_waits_for_the_file() {
     app.screen = Screen::Ride(0);
     let before = app.pages()[0];
     app.next_layout(&mut ro, 0);
-    assert_eq!((app.notes.text.as_str(), app.pages()[0]), ("PAGES NOT READ", before), "refused");
+    assert_eq!((app.notes.text.as_str(), app.pages()[0]), ("Pages not read", before), "refused");
     assert_eq!(page_words(&ro), page_words(&sim), "nothing in the registers");
     ro.emmc.dead = false;
     run(&mut ro, &mut app, PAGES_LOAD_MS as u64 + 200);
@@ -737,7 +737,7 @@ fn no_change_before_the_file_is_read() {
     app.screen = Screen::Ride(0);
     let before = app.pages()[0];
     app.next_layout(&mut sim2, 0);
-    assert_eq!((app.notes.text.as_str(), app.pages()[0]), ("USB DRIVE ON", before), "refused");
+    assert_eq!((app.notes.text.as_str(), app.pages()[0]), ("USB drive on", before), "refused");
     app.edit_page(&mut sim2, 0, 0);
     assert_eq!(app.edit, None);
     run(&mut sim2, &mut app, 500);
@@ -1165,10 +1165,10 @@ fn the_pages_menu_edits_the_set_it_names() {
     app.press(&mut sim, Press::Long(Key::Page));
     to_row(&mut sim, &mut app, menu::Row::Open(Menu::PageList(ride::Profile::Indoor)));
     let label = |app: &App, i| app.menu_row(Menu::Pages, i).map(|(l, ..)| std::string::String::from(l.as_str()));
-    assert_eq!((label(&app, 0).as_deref(), label(&app, 1).as_deref()), (Some("ROAD PAGES"), Some("INDOOR PAGES")));
-    assert_eq!((app.rows(Menu::Pages), label(&app, 2).as_deref()), (6, Some("MTB PAGES")));
+    assert_eq!((label(&app, 0).as_deref(), label(&app, 1).as_deref()), (Some("Road pages"), Some("Indoor pages")));
+    assert_eq!((app.rows(Menu::Pages), label(&app, 2).as_deref()), (6, Some("MTB pages")));
     let tail: std::vec::Vec<_> = (3..6).map(|i| label(&app, i).unwrap_or_default()).collect();
-    assert_eq!(tail, ["AUTO SCROLL", "QUICK STATUS", "QUICK FIELDS"], "the rows after the page sets");
+    assert_eq!(tail, ["Auto scroll", "Quick status", "Quick fields"], "the rows after the page sets");
     press(&mut sim, &mut app, Key::Start);
     assert_eq!(app.screen(), Screen::Menu(Menu::PageList(ride::Profile::Indoor), 0));
     assert!(app.pages_set == ride::Profile::Indoor, "the editor works on the indoor set");
@@ -1201,7 +1201,7 @@ fn the_pages_menu_edits_the_set_it_names() {
     press(&mut sim, &mut app, Key::Start);
     assert_eq!(
         (app.notes.text.as_str(), app.pages_set == ride::Profile::Indoor),
-        ("THE RIDE'S SET\nOPEN THAT ONE", false)
+        ("The ride's set\nOpen that one", false)
     );
 }
 

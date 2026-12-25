@@ -331,11 +331,11 @@ fn tasks_stay_within_their_tap_budget() {
 fn refusals_fit_the_banner() {
     let mut r = Run::new(false);
     for (i, text) in [
-        "NO COURSE\nSEND ONE FROM APP",
-        "NEEDS TRAINER\nPAIR ONE: SENSORS",
-        "NOT DURING A RIDE\nTRY AFTER THE RIDE",
-        "THE RIDE'S SET\nOPEN THAT ONE",
-        "MENU: HOLD PAGE\nOR TAP THE CLOCK",
+        "No course\nSend one from app",
+        "Needs trainer\nPair one: Sensors",
+        "Not during a ride\nTry after the ride",
+        "The ride's set\nOpen that one",
+        "Menu: hold Page\nor tap the clock",
         "STOP FOLLOWING?\nSTART: YES BACK: NO",
     ]
     .into_iter()
@@ -389,7 +389,7 @@ fn the_clock_opens_the_menu_while_recording_and_a_stray_touch_does_not() {
     // a hold while recording: told, not ignored
     let mut r = Run::new(true);
     r.touch(Gesture::Hold(120, 200));
-    assert!(r.app.notes.text.as_str().starts_with("MENU: HOLD PAGE"), "{:?}", r.app.notes.text.as_str());
+    assert!(r.app.notes.text.as_str().starts_with("Menu: hold Page"), "{:?}", r.app.notes.text.as_str());
 }
 
 /// The clock's tap is dropped when it only clears a banner or wakes the screen, and the box leaves the fields alone.
@@ -427,9 +427,9 @@ fn an_armed_confirm_goes_with_its_banner() {
     r.follow();
     r.open_menu(false);
     r.rows(false, &[Row::Open(Menu::CourseNow), Row::Ride(RideRow::StopCourse)]);
-    assert!(r.app.notes.text.as_str().starts_with("STOP FOLLOWING?"));
+    assert!(r.app.notes.text.as_str().starts_with("Stop following?"));
     run(&mut r.sim, &mut r.app, 10_000); // the banner goes
     r.app.press(&mut r.sim, Press::Short(Key::Start));
     assert!(r.app.page_on(COURSE), "the course is still followed");
-    assert!(r.app.notes.text.as_str().starts_with("STOP FOLLOWING?"), "it asked again");
+    assert!(r.app.notes.text.as_str().starts_with("Stop following?"), "it asked again");
 }

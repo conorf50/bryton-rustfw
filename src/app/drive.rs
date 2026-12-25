@@ -12,7 +12,7 @@ impl App {
         let why = if self.strip.usb != UsbDot::Ready {
             Some("CONNECT USB")
         } else if self.ride.state() != ride::State::Idle {
-            Some("END THE RIDE FIRST")
+            Some("End the ride first")
         } else if !self.ride_settled() && !self.save_stuck() {
             Some("RIDE NOT SAVED YET")
         } else {
@@ -52,7 +52,7 @@ impl App {
         self.say(match (left, self.emmc.read_only()) {
             (true, _) => "RIDE LEFT OPEN: START A RIDE",
             (_, true) => "USB DRIVE READ ONLY",
-            _ => "USB DRIVE ON",
+            _ => "USB drive on",
         });
         Ok(())
     }

@@ -134,7 +134,7 @@ fn bikes_wait_for_a_ride_to_make_their_file() {
     assert!(!app.bikes_due(), "the settings do not wait for it");
     // no switch the file cannot keep: a reboot before a ride would migrate again, BIKE 1 taking BIKE 2's gear
     app.next_bike(&mut sim);
-    assert_eq!(app.notes.text.as_str(), "START A RIDE FIRST");
+    assert_eq!(app.notes.text.as_str(), "Start a ride first");
     assert_eq!(bikes(&app).active, 0, "BIKE 1 still");
     ride(&mut sim, &mut app);
     settle(&mut sim, &mut app);
@@ -212,14 +212,14 @@ fn active_bike_is_refused_while_a_resume_waits() {
     assert!(app.rec.resume_pending, "the resume waits for the card");
     app.open(Screen::Menu(Menu::Bikes, 0));
     app.press(&mut sim2, Press::Short(Key::Start)); // ACTIVE BIKE
-    assert_eq!(app.notes.text.as_str(), "END THE RIDE FIRST");
+    assert_eq!(app.notes.text.as_str(), "End the ride first");
     assert!(app.bikes().is_none(), "nothing loaded");
     app.leave_menus();
     app.press(&mut sim2, Press::Short(Key::Start)); // the ride left open is reopened first
     run(&mut sim2, &mut app, 3000);
     sim2.emmc.dead = false;
     run(&mut sim2, &mut app, u64::from(PAGES_LOAD_MS) + 10_000);
-    assert!(app.notes.list.iter().any(|n| n.as_str().ends_with("RIDE RESUMED")));
+    assert!(app.notes.list.iter().any(|n| n.as_str().ends_with("Ride resumed")));
     assert_eq!((app.settings.wheel_mm, bikes(&app).active().gear.wheel_mm), (new, new), "the new wheel kept");
     if app.ride.state() == ride::State::Running {
         app.press(&mut sim2, Press::Short(Key::Start)); // paused, to end it
@@ -377,7 +377,7 @@ fn switching_the_active_bike_changes_the_wheel_and_weight() {
     assert_eq!(app.settings.bike_hg, 110, "the active bike's weight in use");
 }
 
-/// A part past its SERVICE EVERY is said at the start ("CHAIN 500 KM: SERVICE"), red in its bike's menu; RESET
+/// A part past its SERVICE EVERY is said at the start ("Chain 500 km: service"), red in its bike's menu; RESET
 /// (asked first) puts it back to 0.
 #[test]
 fn a_part_past_its_interval_is_said_and_reset() {
@@ -390,10 +390,10 @@ fn a_part_past_its_interval_is_said_and_reset() {
     for _ in 0..crate::bikes::EVERY_KM.len() {
         app.press(&mut sim, Press::Short(Key::Start)); // SERVICE EVERY round to where it was
     }
-    assert_eq!(app.menu_row(Menu::Part(0, 0), 0).unwrap().1.as_str(), "500 KM");
+    assert_eq!(app.menu_row(Menu::Part(0, 0), 0).unwrap().1.as_str(), "500 km");
     settle(&mut sim, &mut app);
     let (mut sim, mut app) = boot(core::mem::take(&mut sim.emmc.image));
-    assert!(app.notes.list.iter().any(|n| n.as_str().ends_with("CHAIN 500 KM: SERVICE")), "said at the start");
+    assert!(app.notes.list.iter().any(|n| n.as_str().ends_with("Chain 500 km: service")), "said at the start");
     assert_eq!(app.menu_row(Menu::BikeParts(0), 1).unwrap().2, ui::RED);
     app.open(Screen::Menu(Menu::Part(0, 0), 1));
     app.press(&mut sim, Press::Short(Key::Start));

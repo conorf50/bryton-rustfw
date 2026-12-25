@@ -163,7 +163,7 @@ pub fn draw_strip_changes(c: &mut impl Canvas, s: &Strip, old: Option<&Strip>) {
     let both = (STRIP_BLE.0, STRIP_GPS.0 + STRIP_GPS.1 - STRIP_BLE.0 - 1); // up to the padlock's column
     if s.more {
         if swapped {
-            at(c, both, ACCENT, Align::Left, "MORE");
+            at(c, both, ACCENT, Align::Left, "More");
         }
     } else {
         if swapped {

@@ -69,7 +69,7 @@ impl BikeStore {
 
 /// A bike's name.
 pub(crate) fn bike_name(k: usize) -> &'static str {
-    ["BIKE 1", "BIKE 2", "BIKE 3"].get(k).copied().unwrap_or("BIKE")
+    ["Bike 1", "Bike 2", "Bike 3"].get(k).copied().unwrap_or("Bike")
 }
 
 impl App {
@@ -137,7 +137,7 @@ impl App {
         t.push_str(bikes::PART_NAMES.get(p).copied().unwrap_or(""));
         t.push_str(" ");
         t.push_u32(u32::from(list.active().parts.get(p).map_or(0, |p| p.every_km)));
-        t.push_str(" KM: SERVICE");
+        t.push_str(" km: service");
         self.notice(t.as_str());
     }
 
@@ -191,7 +191,7 @@ impl App {
         let Some(st) = self.bikes.as_deref() else { return false };
         // a ride open, or one waiting to be resumed or saved: its gear and its count stay as they are
         if !self.ride_settled() {
-            self.say("END THE RIDE FIRST");
+            self.say("End the ride first");
             return false;
         }
         if !self.emmc.lent() && !st.file.loaded && self.settings_store.file.loaded {
@@ -199,13 +199,13 @@ impl App {
         }
         let loaded = self.bikes().is_some();
         if !loaded {
-            self.say(if self.emmc.lent() { "USB DRIVE ON" } else { "BIKES NOT READ" });
+            self.say(if self.emmc.lent() { "USB drive on" } else { "Bikes not read" });
             return false;
         }
         // no file to keep the change (a ride's start makes it): a reboot would migrate again from the settings,
         // undoing a switch (BIKE 1 taking BIKE 2's gear), so nothing is changed until then (module doc)
         if self.bikes.as_deref().is_some_and(|s| s.file.no_file) {
-            self.say("START A RIDE FIRST");
+            self.say("Start a ride first");
             return false;
         }
         true
@@ -244,7 +244,7 @@ impl App {
             part.m = 0;
         }
         self.bikes_changed();
-        self.say("PART RESET");
+        self.say("Part reset");
     }
 
     /// SERVICE EVERY on part `p` of bike `k`: the next interval.
@@ -281,10 +281,10 @@ impl App {
             value.push_str("--");
             return ui::WHITE;
         };
-        let unit = if self.settings.imperial { " MI" } else { " KM" };
+        let unit = if self.settings.imperial { " mi" } else { " km" };
         let part = |k: usize, p: usize| list.list.get(k).and_then(|b| b.parts.get(p)).copied().unwrap_or_default();
         match row {
-            Row::ActiveBike => value.push_u32(u32::from(list.active) + 1), // "BIKE 2" does not fit beside the label
+            Row::ActiveBike => value.push_u32(u32::from(list.active) + 1), // "Bike 2" does not fit beside the label
             Row::Open(Menu::BikeParts(k)) | Row::BikeOdo(k) => {
                 super::fields::push_odo(value, list.list.get(k).map_or(0, |b| b.odo_m), self.settings.imperial);
                 value.push_str(unit);
@@ -292,16 +292,16 @@ impl App {
             Row::Part(k, p) | Row::PartReset(k, p) => {
                 // whole km, as SERVICE EVERY (a label and "12345 KM" fit a row)
                 value.push_u32(part(k, p).m / 1000);
-                value.push_str(" KM");
+                value.push_str(" km");
                 if part(k, p).due() {
                     return ui::RED;
                 }
             }
             Row::PartEvery(k, p) => match part(k, p).every_km {
-                0 => value.push_str("OFF"),
+                0 => value.push_str("Off"),
                 km => {
                     value.push_u32(u32::from(km));
-                    value.push_str(" KM");
+                    value.push_str(" km");
                 }
             },
             _ => {}

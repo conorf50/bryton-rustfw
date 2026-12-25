@@ -38,7 +38,7 @@ fn workout_from_the_calendar() {
     let row = |app: &App, m, i| {
         app.menu_row(m, i).map(|(l, v, _)| format!("{} {}", l.as_str(), v.as_str())).unwrap_or_default()
     };
-    assert_eq!([0, 1, 2].map(|i| row(&app, Menu::Workouts, i)), ["23/10 0:01", "25/10 1:30", "RAMP TEST FTP 200"]);
+    assert_eq!([0, 1, 2].map(|i| row(&app, Menu::Workouts, i)), ["23/10 0:01", "25/10 1:30", "Ramp test FTP 200"]);
     run(&mut sim, &mut app, 1000);
     assert_consistent(&sim, &app);
     sim.save("workout_list");
@@ -46,9 +46,9 @@ fn workout_from_the_calendar() {
     app.press(&mut sim, Press::Short(Key::Start));
     assert_eq!((app.screen(), app.plan.workout.name()), (Screen::Menu(Menu::Steps, 0), "SHORT INTERVALS"));
     let steps: Vec<_> = (0..8).map(|i| row(&app, Menu::Steps, i)).collect();
-    let want = ["START 0:01", "0:20 100-120W", "0:30 200-220W", "0:15 150W", "0:30 200-220W", "0:15 150W"];
+    let want = ["Start 0:01", "0:20 100-120W", "0:30 200-220W", "0:15 150W", "0:30 200-220W", "0:15 150W"];
     assert_eq!(steps[..6], want, "FTP 200: Bryton's 50-60 %, then % FTP, then W");
-    assert_eq!(steps[6..], ["LAP OPEN", ""]);
+    assert_eq!(steps[6..], ["Lap Open", ""]);
     run(&mut sim, &mut app, 1000);
     assert_consistent(&sim, &app);
     sim.save("workout_steps");
@@ -115,14 +115,14 @@ fn workout_from_the_calendar() {
     app.press(&mut sim, Press::Short(Key::Start));
     app.press(&mut sim, Press::Short(Key::Page));
     app.press(&mut sim, Press::Short(Key::Start));
-    assert_eq!((app.screen(), app.notes.text.as_str()), (Screen::Menu(Menu::Workouts, 1), "WORKOUT RUNNING"));
+    assert_eq!((app.screen(), app.notes.text.as_str()), (Screen::Menu(Menu::Workouts, 1), "Workout running"));
     app.press(&mut sim, Press::Short(Key::Lap));
     app.press(&mut sim, Press::Short(Key::Start));
     // running: no START row (it would restart the workout, and Start is the ride's pause key), the step playing
     // selected
     assert_eq!((app.screen(), text(&app, Workout)), (Screen::Menu(Menu::Steps, 2), "3/6".into()));
     assert_eq!(row(&app, Menu::Steps, 0), "0:20 100-120W");
-    assert_eq!(row(&app, Menu::Steps, 5), "LAP OPEN");
+    assert_eq!(row(&app, Menu::Steps, 5), "Lap Open");
     assert_eq!(row(&app, Menu::Steps, 6), "");
     for _ in 0..3 {
         app.press(&mut sim, Press::Short(Key::Back)); // WORKOUTS, the ride menu, out
@@ -132,10 +132,10 @@ fn workout_from_the_calendar() {
         app.press(&mut sim, Press::Short(Key::Lap));
     }
     run(&mut sim, &mut app, 3000);
-    assert_eq!(fields(&app), ["OPEN", "LAP", "END", "6/6"]);
-    assert_eq!(app.notes.text.as_str(), "6/6 OPEN LAP");
+    assert_eq!(fields(&app), ["Open", "Lap", "End", "6/6"]);
+    assert_eq!(app.notes.text.as_str(), "6/6 Open Lap");
     app.press(&mut sim, Press::Short(Key::Lap));
-    assert_eq!((text(&app, Workout), app.notes.text.as_str()), ("DONE".into(), "WORKOUT DONE"));
+    assert_eq!((text(&app, Workout), app.notes.text.as_str()), ("Done".into(), "Workout done"));
     assert_eq!(fields(&app)[..3], ["--", "--", "--"]);
     run(&mut sim, &mut app, 1000);
     assert_consistent(&sim, &app);
@@ -404,9 +404,9 @@ fn next_step_strip() {
         }
     }
     let head = |next, left, h: &str| (next, left, std::string::String::from(h));
-    let mut want: Vec<_> = (1..=9).rev().map(|s| head(1, s, "NEXT 160W 0:12")).collect();
-    want.extend((1..=9).rev().map(|s| head(2, s, "NEXT 110W 0:10")));
-    want.extend((1..=9).rev().map(|s| head(3, s, "LAST STEP")));
+    let mut want: Vec<_> = (1..=9).rev().map(|s| head(1, s, "Next 160W 0:12")).collect();
+    want.extend((1..=9).rev().map(|s| head(2, s, "Next 110W 0:10")));
+    want.extend((1..=9).rev().map(|s| head(3, s, "Last step")));
     assert_eq!(seen, want, "a strip per step, counting 9 to 1, none after the last step");
     run(&mut sim, &mut app, 10_000); // the DONE banner goes
     assert_consistent(&sim, &app);
@@ -494,7 +494,7 @@ fn two_targets_shown() {
     }
 }
 
-/// The strip's left part keeps every number: "NEXT " goes first, then the unit; a 150 bpm 10:00 step, a 1 h step, a
+/// The strip's left part keeps every number: "Next " goes first, then the unit; a 150 bpm 10:00 step, a 1 h step, a
 /// 12.5 km step. The status strip is whole again once the strip goes.
 #[test]
 fn next_step_strip_text_and_return() {
@@ -521,8 +521,8 @@ fn next_step_strip_text_and_return() {
         let a = crate::app::Ahead { kind: crate::app::AheadKind::Step, next, left: 5, metres: false };
         std::string::String::from(app.ahead_head(&a).as_str())
     };
-    assert_eq!(head(&app, 0), "150BPM 10:00", "NEXT dropped, no number cut");
+    assert_eq!(head(&app, 0), "150bpm 10:00", "NEXT dropped, no number cut");
     assert_eq!(head(&app, 1), "275W 1:00:00");
-    assert_eq!(head(&app, 2), "150BPM 12.50K");
-    assert_eq!(head(&app, 3), "NEXT 275W 10:00");
+    assert_eq!(head(&app, 2), "150bpm 12.50K");
+    assert_eq!(head(&app, 3), "Next 275W 10:00");
 }

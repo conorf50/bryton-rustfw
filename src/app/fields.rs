@@ -233,11 +233,11 @@ pub(crate) fn fnv_str(h: u32, s: &str) -> u32 {
 
 /// Months as the screens write them.
 pub(crate) const MONTHS: [&str; 12] =
-    ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+    ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/// "FRI 23 OCT": the overview, the phone's date and the ride card keep the month's name.
+/// "Fri 23 Oct": the overview, the phone's date and the ride card keep the month's name.
 pub(crate) fn date_text((y, m, d): (u16, u8, u8)) -> Line<12> {
-    const DAYS: [&str; 7] = ["THU", "FRI", "SAT", "SUN", "MON", "TUE", "WED"]; // 1970-01-01 was a Thursday
+    const DAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"]; // 1970-01-01 was a Thursday
     let mut l = Line::new();
     l.push_str(DAYS.get(days_from_civil(y, m, d).rem_euclid(7) as usize).copied().unwrap_or(""));
     l.push_str(" ");
@@ -576,7 +576,7 @@ impl App {
                 } else {
                     match self.decoders.battery_status(kind) {
                         Some(s) => l.push_str(
-                            ["?", "NEW", "GOOD", "OK", "LOW", "CRIT"].get(usize::from(s)).copied().unwrap_or("?"),
+                            ["?", "New", "Good", "Ok", "Low", "Crit"].get(usize::from(s)).copied().unwrap_or("?"),
                         ),
                         None => l.push_str("--"),
                     }
@@ -588,7 +588,7 @@ impl App {
                 match self.live.get(Metric::ShiftBattery) {
                     Some(s) if s >= sensors::SHIFT_STATUS => {
                         let status = usize::from(s - sensors::SHIFT_STATUS);
-                        l.push_str(["?", "NEW", "GOOD", "OK", "LOW", "CRIT"].get(status).copied().unwrap_or("?"));
+                        l.push_str(["?", "New", "Good", "Ok", "Low", "Crit"].get(status).copied().unwrap_or("?"));
                     }
                     Some(p) => {
                         l.push_u32(u32::from(p));
@@ -968,6 +968,6 @@ mod date_format_tests {
     /// The overview, the phone and the ride card keep the month's name, whatever DATE FORMAT says.
     #[test]
     fn date_text_keeps_the_month_name() {
-        assert_eq!(date_text((2026, 10, 23)).as_str(), "FRI 23 OCT");
+        assert_eq!(date_text((2026, 10, 23)).as_str(), "Fri 23 Oct");
     }
 }

@@ -272,7 +272,7 @@ fn damaged_copies() {
 }
 
 /// A settings file there that this build cannot use (both copies damaged, a copy of another version, another size) is
-/// never written over: "SETTINGS DAMAGED" said, the file renamed settings.bad whole, then the registers' settings
+/// never written over: "Settings damaged" said, the file renamed settings.bad whole, then the registers' settings
 /// written as a new settings.bin. One left all zeros (the recorder's `make_kept`) is no file: no notice, no
 /// settings.bad. A start that may not write the card leaves the file as it is.
 #[test]
@@ -299,7 +299,7 @@ fn an_unusable_settings_file_is_set_aside_not_overwritten() {
             if writable {
                 settle(&mut sim, &mut app);
             }
-            let said = app.notes.list.iter().any(|n| n.as_str().ends_with("SETTINGS DAMAGED"));
+            let said = app.notes.list.iter().any(|n| n.as_str().ends_with("Settings damaged"));
             let mut d = Ram(sim.emmc.image.clone(), 0);
             let mut fat = crate::fat::Fat::mount(&mut d).unwrap();
             let bad = read_all(&mut fat, &mut d, "Rustfw/settings.bad").ok();
@@ -322,7 +322,7 @@ fn an_unusable_settings_file_is_set_aside_not_overwritten() {
 }
 
 /// The three set-aside names taken already: the unusable file stays as it is and nothing is written over it (never an
-/// older one replaced), "SETTINGS DAMAGED" said; the registers' settings in use.
+/// older one replaced), "Settings damaged" said; the registers' settings in use.
 #[test]
 fn with_every_set_aside_name_taken_the_file_stays() {
     let mut d = Ram(crate::fat::tests::image(), 0);
@@ -339,7 +339,7 @@ fn with_every_set_aside_name_taken_the_file_stays() {
     for _ in 0..20 {
         run(&mut sim, &mut app, 200);
     }
-    assert!(app.notes.list.iter().any(|n| n.as_str().ends_with("SETTINGS DAMAGED")));
+    assert!(app.notes.list.iter().any(|n| n.as_str().ends_with("Settings damaged")));
     assert_eq!(app.settings.ftp, some().ftp);
     let mut d = Ram(sim.emmc.image.clone(), 0);
     let mut fat = crate::fat::Fat::mount(&mut d).unwrap();
@@ -488,7 +488,7 @@ fn save_then_settings_compare_the_fats(sim: &mut Sim, app: &mut App) {
     app.press(sim, Press::Short(Key::Start)); // pause
     super::save_ride(sim, app);
     run(sim, app, 10_000);
-    assert!(app.notes.list[0].as_str().ends_with("RIDE SAVED"), "{}", app.notes.list[0].as_str());
+    assert!(app.notes.list[0].as_str().ends_with("Ride saved"), "{}", app.notes.list[0].as_str());
     settle(sim, app);
     assert!(app.settings.trip_s[0] > 0, "the ride's trips written");
     fat2_read_before_the_settings_write(sim, from);
@@ -747,7 +747,7 @@ fn time_zone_with_eu_summer_time_moves_the_strip_at_the_change() {
         let mut v = crate::text::Line::<12>::new();
         Settings { tz, ..Settings::from_word(0) }.text(Setting::TimeZone, &mut v);
         let edited = std::format!("< {} >", v.as_str());
-        assert!(ui::LABEL.width("ZONE") <= ui::menu_label_w("ZONE", &edited), "{edited}");
+        assert!(ui::LABEL.width("Zone") <= ui::menu_label_w("Zone", &edited), "{edited}");
     }
 }
 

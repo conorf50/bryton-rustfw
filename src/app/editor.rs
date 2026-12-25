@@ -111,10 +111,10 @@ impl CopyFile {
     /// The notice when a write of it failed.
     fn not_saved(self) -> &'static str {
         match self {
-            CopyFile::Pages => "PAGES NOT SAVED",
-            CopyFile::Settings => "SETTINGS NOT SAVED",
-            CopyFile::Places => "PLACES NOT SAVED",
-            CopyFile::Bikes => "BIKES NOT SAVED",
+            CopyFile::Pages => "Pages not saved",
+            CopyFile::Settings => "Settings not saved",
+            CopyFile::Places => "Places not saved",
+            CopyFile::Bikes => "Bikes not saved",
         }
     }
 }
@@ -414,8 +414,8 @@ impl App {
         self.ensure_pages(b);
         let why = match () {
             _ if self.store.file.loaded => return true,
-            _ if self.emmc.lent() => "USB DRIVE ON",
-            _ => "PAGES NOT READ",
+            _ if self.emmc.lent() => "USB drive on",
+            _ => "Pages not read",
         };
         self.say(why);
         false
@@ -524,7 +524,7 @@ impl App {
     /// Opens the editor on ride page `n`, box `k` selected; refused while a ride records.
     pub(crate) fn edit_page(&mut self, b: &mut impl Board, n: usize, k: usize) {
         if self.ride.state() == ride::State::Running {
-            return self.say("PAUSE TO EDIT");
+            return self.say("Pause to edit");
         }
         if !self.pages_ready(b) {
             return;
@@ -568,7 +568,7 @@ impl App {
             _ if back => {
                 self.leave_editor(b, true);
                 if e.work != e.orig {
-                    self.say("CHANGES KEPT");
+                    self.say("Changes kept");
                 }
             }
             Input::Next | Input::NextHeld => {
@@ -625,9 +625,9 @@ impl App {
     pub(crate) fn draw_top(&self, c: &mut impl Canvas) {
         if self.hint_shown {
             let mut l = Line::<24>::new();
-            l.push_str(if self.edit.is_some_and(|e| e.more) { "MORE " } else { "PAGE " });
+            l.push_str(if self.edit.is_some_and(|e| e.more) { "More " } else { "Page " });
             l.push_u32(self.edit.map_or(0, |e| e.page) as u32 + 1);
-            l.push_str("  START: MENU");
+            l.push_str("  Start: Menu");
             ui::draw_edit_hint(c, l.as_str());
         } else if let Some(a) = self.plan.top {
             ui::draw_strip_msg(
@@ -667,31 +667,31 @@ impl App {
             EditRow::Merge => w.merge(k),
             EditRow::Taller => w.resize(k, true).map(|p| (p, k)),
             EditRow::Shorter => w.resize(k, false).map(|p| (p, k)),
-            EditRow::Undo => e.undo.map(|u| (u, k)).ok_or("NOTHING TO UNDO"),
+            EditRow::Undo => e.undo.map(|u| (u, k)).ok_or("Nothing to undo"),
             EditRow::AddPage => return self.add_page(b, e.page + 1),
             EditRow::Drop => {
-                if self.confirmed(menu, sel, "DROP CHANGES") {
+                if self.confirmed(menu, sel, "Drop changes") {
                     self.leave_editor(b, false);
-                    self.say("CHANGES DROPPED");
+                    self.say("Changes dropped");
                 }
                 return;
             }
             EditRow::DeletePage if e.more => {
                 // in MORE this row resets the variant to its default; the page stays
-                if self.confirmed(menu, sel, "RESET THIS MORE") {
+                if self.confirmed(menu, sel, "Reset this more") {
                     let which = self.view_set();
                     if let Some(m) = self.set_mut(which).2.get_mut(e.page) {
                         *m = None;
                     }
                     self.pages_changed(b);
                     self.leave_editor(b, false);
-                    self.say("MORE RESET");
+                    self.say("More reset");
                 }
                 return;
             }
-            EditRow::DeletePage if self.view_count() <= 1 => Err("ONE PAGE AT LEAST"),
+            EditRow::DeletePage if self.view_count() <= 1 => Err("One page at least"),
             EditRow::DeletePage => {
-                if self.confirmed(menu, sel, "DELETE THIS PAGE") {
+                if self.confirmed(menu, sel, "Delete this page") {
                     self.delete_page(b);
                 }
                 return;
@@ -744,9 +744,9 @@ impl App {
         }
         self.pages_changed(b);
         let mut l = Line::<20>::new();
-        l.push_str("PAGE ");
+        l.push_str("Page ");
         l.push_u32(at as u32 + 1);
-        l.push_str(" ADDED");
+        l.push_str(" Added");
         self.say(l.as_str());
         self.edit_page(b, at, 0);
     }
@@ -769,7 +769,7 @@ impl App {
             self.pages_changed(b);
         }
         self.leave_editor(b, false);
-        self.say("PAGE DELETED");
+        self.say("Page deleted");
     }
 
     /// The menu's LAYOUT: page `n` (`n` < [`PAGES`]) to the next layout every field of it fits, its fields in order.
@@ -804,7 +804,7 @@ impl App {
         let Some(p) = page else { return };
         let changed = if n == OVERVIEW {
             let mut q = p;
-            q.fields.get_mut(k).map(|x| *x = f).map(|_| q).ok_or("NO BOX")
+            q.fields.get_mut(k).map(|x| *x = f).map(|_| q).ok_or("No box")
         } else {
             p.with_field(k, f)
         };
@@ -848,7 +848,7 @@ impl App {
         match r {
             EditRow::Field => v.push_str(e.work.fields.get(k).map_or("", |f| f.label())),
             EditRow::Undo if e.undo.is_none() => {
-                v.push_str("NONE");
+                v.push_str("None");
                 *color = ui::GREY;
             }
             EditRow::AddPage => {

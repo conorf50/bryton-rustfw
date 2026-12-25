@@ -49,7 +49,7 @@ impl App {
     /// The estimated FTP and where it comes from (module doc).
     pub(crate) fn est_ftp(&self) -> Option<(u16, &'static str)> {
         let cp = self.cp_fit().filter(power_curve::Cp::trusted).map(|c| (c.ftp(), "CP"));
-        let hrv = || self.thresholds.as_deref()?.out.vt2_trusted().map(|w| (w, "HRV"));
+        let hrv = || self.thresholds.as_deref()?.out.vt2_trusted().map(|w| (w, "Hrv"));
         cp.or_else(hrv)
     }
 
@@ -95,13 +95,13 @@ impl App {
                     Some((.., fit)) => fit,
                     None => self.model_now().2,
                 };
-                v.push_str(if from_fit { "CP FIT" } else { "SETTINGS" });
+                v.push_str(if from_fit { "CP fit" } else { "Settings" });
             }
             S::ApplyFtp => watts(v, self.ftp_offer().map(|(w, _)| w)),
             S::ApplyWPrime => match self.wprime_offer() {
                 Some(w) => {
                     push_fixed(v, i32::from(w), 3, 1);
-                    v.push_str(" KJ");
+                    v.push_str(" kJ");
                 }
                 None => v.push_str("--"),
             },
@@ -113,7 +113,7 @@ impl App {
                 v.push_u32(u32::from(out.vt1().1));
                 v.push_str("/");
                 v.push_u32(u32::from(out.vt2().1));
-                v.push_str(" OF ");
+                v.push_str(" of ");
                 v.push_u32(u32::from(out.read));
             }
             _ => {}
@@ -125,11 +125,11 @@ impl App {
         let ftp = matches!(r, menu::StockRow::ApplyFtp);
         let value = if ftp { self.ftp_offer() } else { self.wprime_offer().map(|w| (w, "FIT")) };
         let Some((value, from)) = value else {
-            return self.notice(if ftp { "NO ESTIMATE ABOVE FTP" } else { "NO ESTIMATE ABOVE W'" });
+            return self.notice(if ftp { "No estimate above FTP" } else { "No estimate above W'" });
         };
         // "SET FTP 240 W (CP)", "SET W' 23.5 KJ (FIT)": the source named
         let mut what = Line::<24>::new();
-        what.push_str(if ftp { "SET FTP " } else { "SET W' " });
+        what.push_str(if ftp { "Set FTP " } else { "Set W' " });
         if ftp {
             what.push_u32(u32::from(value));
             what.push_str(" W (");
@@ -137,12 +137,12 @@ impl App {
             what.push_u32(u32::from(value) / 1000);
             what.push_str(".");
             what.push_u32(u32::from(value) % 1000 / 100);
-            what.push_str(" KJ (");
+            what.push_str(" kJ (");
         }
         what.push_str(from);
         what.push_str(")");
         if ftp && self.frozen_in_ride(menu::Setting::Ftp) {
-            return self.notice("NOT DURING A RIDE\nTRY AFTER THE RIDE"); // the ride's TSS and zone times keep one FTP
+            return self.notice("Not during a ride\nTry after the ride"); // the ride's TSS and zone times keep one FTP
         }
         if !self.confirmed(menu, sel, what.as_str()) {
             return;
@@ -156,7 +156,7 @@ impl App {
             self.settings.wprime_j = value;
         }
         self.save_misc(b);
-        self.notice(if ftp { "FTP SET" } else { "W' SET" });
+        self.notice(if ftp { "FTP set" } else { "W' set" });
     }
 
     /// The recent full copies are read for the thresholds once FITNESS shows (once a power-up, again after a ride
