@@ -141,8 +141,6 @@ pub enum Setting {
     MapUp,
     /// SUMMER TIME (DISPLAY): OFF, EU or US, with a TIME ZONE ([`crate::Dst`]).
     DaylightSaving,
-    /// The font of every text: PIXEL (dot matrix, the default) or BARLOW ([`crate::fonts::smooth`]).
-    Font,
     /// The colour theme: AUTO (day or night by the ambient light), DARK, OUTDOOR or a file of `\Rustfw\Themes`
     /// ([`crate::theme`]).
     Theme,
@@ -359,7 +357,6 @@ impl Setting {
             Setting::Odometer => "ODOMETER",
             Setting::LapKm => "LAP KM",
             Setting::LapMin => "LAP MIN",
-            Setting::Font => "FONT",
             Setting::Theme => "THEME",
             Setting::DayTheme => "DAY",
             Setting::NightTheme => "NIGHT",
@@ -964,12 +961,11 @@ pub const ALERTS: [Row; 16] = [
     Row::Set(Setting::SteepDescent),
 ];
 
-/// DISPLAY: the backlight, the touch panel, the font, the power the workout gauge shows.
-pub const DISPLAY: [Row; 15] = [
+/// DISPLAY: the backlight, the touch panel, the theme, the power the workout gauge shows.
+pub const DISPLAY: [Row; 14] = [
     Row::Set(Setting::Light),
     Row::Set(Setting::LightOff),
     Row::Set(Setting::Touch),
-    Row::Set(Setting::Font),
     Row::Set(Setting::Theme),
     Row::Set(Setting::DayTheme),
     Row::Set(Setting::NightTheme),

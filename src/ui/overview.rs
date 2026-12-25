@@ -2,12 +2,12 @@
 
 use super::*;
 
-/// The date: the pixel font at 3x, one size up from the labels, white. The time is in the strip.
-pub const DATE: Style = Style { font: &PIXEL, scale: 3, fg: WHITE, bg: BLACK };
+/// The date: scale 3, one size up from the labels, white. The time is in the strip.
+pub const DATE: Style = Style { scale: 3, weight: Weight::Bold, fg: WHITE, bg: BLACK };
 /// Top of the date row.
 pub const DATE_Y: u32 = PAGE_Y + 1;
 /// Height of the date row: the date's text box.
-pub const DATE_H: u32 = PIXEL.height as u32 * DATE.scale;
+pub const DATE_H: u32 = 10 * DATE.scale;
 /// The TODAY card (left, top, width, height): a tap anywhere in it opens the calendar. Its top 4 rows are also in
 /// the cog's touch box, where the cog wins. It takes all the height the fields leave (owner, 2026-10-26: a taller
 /// profile).

@@ -6,7 +6,6 @@ use super::*;
 use crate::storage::workout_file::{
     Calendar, Kind as TargetKind, Length, PROF, PROF_H, Planned, Step, Target, Workout,
 };
-use crate::text::Face;
 use crate::ui::TODAY_BOX;
 
 /// The strip catches up with the second that passed, then the screen is checked.
@@ -16,9 +15,8 @@ fn assert_consistent(sim: &mut Sim, app: &mut App) {
     consistent(sim, app);
 }
 
-/// The SMOOTH font, strip and page.
+/// Redraws the strip and page.
 fn smooth(sim: &mut Sim, app: &mut App) {
-    app.settings.face = Face::Barlow;
     app.redraw_top(sim);
     app.show(sim);
 }

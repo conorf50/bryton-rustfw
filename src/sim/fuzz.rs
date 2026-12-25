@@ -5276,7 +5276,7 @@ fn settings_decision() {
 #[test]
 fn theme_files() {
     use crate::theme::{NAMES, Refused, Theme, check, parse};
-    let (mut accepted, mut light, mut clamped, mut fields, mut barlow) = (0, 0usize, 0usize, 0usize, 0usize);
+    let (mut accepted, mut light, mut clamped, mut fields) = (0, 0usize, 0usize, 0usize);
     let (mut refused, mut metric_reach) = ([0usize; 5], [0usize; 3]);
     let mut set = [false; NAMES.len()];
     for seed in 1..4000u32 {
@@ -5351,7 +5351,6 @@ fn theme_files() {
                 accepted += 1;
                 assert!((4..=8).contains(&t.zone_bar) && (1..=4).contains(&t.frame) && (44..=56).contains(&t.menu_row));
                 fields += usize::from(t.overview == crate::theme::Overview::Fields);
-                barlow += usize::from(t.font == Some(crate::text::Face::Barlow));
                 metric_reach[0] += usize::from(t.zone_bar != 8);
                 metric_reach[1] += usize::from(t.frame != 3);
                 metric_reach[2] += usize::from(t.menu_row != 44);
@@ -5375,7 +5374,6 @@ fn theme_files() {
     assert!(accepted > 100, "accepted {accepted}");
     assert!(light > 0, "a theme accepted over the light base");
     assert!(fields > 20, "overview = fields reached: {fields}");
-    assert!(barlow > 20, "font = barlow reached: {barlow}");
     assert!(metric_reach.iter().all(|&n| n > 5) && clamped > 20, "metrics set: {metric_reach:?}, at an end {clamped}");
     assert!(refused.iter().all(|&n| n > 0), "every refusal reached: {refused:?}");
     assert!(set.iter().filter(|&&s| s).count() >= NAMES.len() - 2, "keys set from a file: {set:?}");

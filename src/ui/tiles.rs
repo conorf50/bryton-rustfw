@@ -49,7 +49,6 @@
 //!   float-cmp, micromath, embedded-graphics-core); here a road row is one slice `fill` into the buffer.
 
 use crate::fat::{self, Disk, Fat, File, Seek};
-use crate::fonts::PIXEL;
 use crate::ign;
 use crate::map::{Rect, View, rot_cs};
 use crate::math::{atanh, cos, cos_q16, mm_per_degree, sin};
@@ -819,7 +818,7 @@ const COPYRIGHT: [u16; 7] = [0x3800, 0x4400, 0xba00, 0xa200, 0xba00, 0x4400, 0x3
 /// The attribution Plan IGN v2's licence (Etalab 2.0) asks for, in the area's bottom right corner, black on white,
 /// in the buffer: the arrow and the track restore it with the map.
 fn attribution(c: &mut Buf) {
-    let style = text::Style { font: &PIXEL, scale: 1, fg: ui::BLACK, bg: ui::WHITE };
+    let style = text::Style { scale: 1, weight: text::Weight::Bold, fg: ui::BLACK, bg: ui::WHITE };
     let (tw, th) = (style.width("IGN"), style.height());
     let (bw, bh) = (2 + 7 + 2 + tw + 1, th + 2);
     let (Some(x), Some(y)) = (c.w.checked_sub(bw), c.h.checked_sub(bh)) else { return };

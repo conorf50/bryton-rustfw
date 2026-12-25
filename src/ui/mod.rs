@@ -28,9 +28,8 @@ pub use overview::*;
 pub use strip::*;
 pub use theme::Theme;
 
-use crate::fonts::PIXEL;
 use crate::storage::workout_file::{PROF_H, unpack_bar};
-use text::{Align, Face, Style};
+use text::{Align, Style, Weight};
 
 /// Panel width in pixels (portrait).
 pub const W: u32 = 240;
@@ -84,10 +83,10 @@ pub fn grade_color(x10: i32) -> u16 {
     })
 }
 
-/// Small text: labels. The pixel font at 2x, so its dots match Ferris' look.
-pub const LABEL: Style = Style { font: &PIXEL, scale: 2, fg: WHITE, bg: BLACK };
-/// Large text: values, the pixel font at 4x like Ferris.
-pub const VALUE: Style = Style { font: &PIXEL, scale: 4, fg: WHITE, bg: BLACK };
+/// Small text: labels (scale 2).
+pub const LABEL: Style = Style { scale: 2, weight: Weight::Bold, fg: WHITE, bg: BLACK };
+/// Large text: values (scale 4).
+pub const VALUE: Style = Style { scale: 4, weight: Weight::Bold, fg: WHITE, bg: BLACK };
 
 /// Something that can fill a rectangle with RGB565 pixels: the panel on the unit, a framebuffer in tests.
 pub trait Canvas {
@@ -99,11 +98,6 @@ pub trait Canvas {
     /// The part of the screen this canvas keeps (x, y, w, h): drawing code may skip what falls outside it.
     fn clip(&self) -> (u32, u32, u32, u32) {
         (0, 0, W, H)
-    }
-    /// Whether text takes the smooth font where there is one (the FONT setting, [`crate::text`]); the pixel font
-    /// otherwise.
-    fn face(&self) -> Face {
-        Face::Pixel
     }
     /// The colour the built-in colour `c` is drawn in: the theme's ([`Theme`]); `c` itself unless a theme is on.
     /// Drawing code that makes colours itself (a blit) asks once before the blit, never per pixel.
@@ -127,9 +121,6 @@ impl Canvas for &mut dyn Canvas {
     }
     fn clip(&self) -> (u32, u32, u32, u32) {
         (**self).clip()
-    }
-    fn face(&self) -> Face {
-        (**self).face()
     }
     fn ink(&self, c: u16) -> u16 {
         (**self).ink(c)
@@ -218,20 +209,29 @@ impl Rect {
     }
 }
 
-/// Redraws, of monospaced text at (`x`, `y`) that was `old` and is now `new`, only the characters that differ, each
-/// in its own cell; the whole text when the lengths differ (its cells move). Callers clear what a shorter text
-/// leaves, or keep lengths equal.
+/// Redraws text at (`x`, `y`) that was `old` and is now `new`, updating only characters that changed when every
+/// character keeps the same advance width (such as tabular digits), else redrawing the whole text and clearing any
+/// extra width `old` occupied.
 pub fn draw_changed_chars(c: &mut impl Canvas, style: &Style, x: u32, y: u32, old: &str, new: &str) {
-    let cell = CELL * style.scale;
-    if old.len() != new.len() {
-        text::draw(c, style, x, y, Align::Left, new);
+    let font = style.font();
+    let same_layout = old.chars().count() == new.chars().count()
+        && old.chars().zip(new.chars()).all(|(a, b)| font.advance(a) == font.advance(b));
+    if !same_layout {
+        let old_w = style.width(old);
+        let new_w = text::draw(c, style, x, y, Align::Left, new);
+        if old_w > new_w {
+            c.fill(x + new_w, y, old_w - new_w, style.height(), style.bg);
+        }
         return;
     }
-    for (i, (a, b)) in old.bytes().zip(new.bytes()).enumerate() {
+    let mut cx = x;
+    let mut buf = [0u8; 4];
+    for (a, b) in old.chars().zip(new.chars()) {
+        let adv = font.advance(b);
         if a != b {
-            let ch = new.get(i..i + 1).unwrap_or(" ");
-            text::draw_in(c, style, x + i as u32 * cell, y, cell, Align::Left, ch);
+            text::draw_in(c, style, cx, y, adv, Align::Left, b.encode_utf8(&mut buf));
         }
+        cx += adv;
     }
 }
 
@@ -391,10 +391,6 @@ impl Canvas for Row {
 
     fn clip(&self) -> (u32, u32, u32, u32) {
         (0, self.y, W, 1)
-    }
-
-    fn face(&self) -> Face {
-        self.look.face
     }
 
     fn ink(&self, c: u16) -> u16 {
@@ -853,15 +849,13 @@ pub(crate) mod tests {
         pub px: Vec<u16>,
         fills: usize,
         painted: usize,
-        /// Text in the smooth font ([`Canvas::face`]).
-        pub face: Face,
         /// The theme drawn with (DARK).
         pub theme: Theme,
     }
 
     impl Frame {
         pub fn new() -> Self {
-            Frame { px: vec![BLACK; (W * H) as usize], fills: 0, painted: 0, face: Face::Pixel, theme: Theme::DARK }
+            Frame { px: vec![BLACK; (W * H) as usize], fills: 0, painted: 0, theme: Theme::DARK }
         }
         /// A frame drawn with the theme `t`.
         pub fn themed(t: Theme) -> Self {
@@ -894,10 +888,6 @@ pub(crate) mod tests {
                     self.px[((y + dy) * W + x + dx) as usize] = px(dx, dy);
                 }
             }
-        }
-
-        fn face(&self) -> Face {
-            self.face
         }
 
         /// As the panel in DARK draws it, so a test compares the same pixels.

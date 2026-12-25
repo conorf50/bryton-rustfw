@@ -825,8 +825,7 @@ pub(super) const VALUE_MARGIN: u32 = 3;
 
 /// The smallest value box an edit may leave (w, h): five characters at 3x under the label (UI review 2, 5.2 point 2;
 /// at 2x a value is no longer read at a glance).
-pub const VALUE_MIN: (u32, u32) =
-    (ink_cells(VALUE_CHARS, 3) + 2 * VALUE_MARGIN, PIXEL.height as u32 * 3 + FIELD_LABEL_H + 1);
+pub const VALUE_MIN: (u32, u32) = (ink_cells(VALUE_CHARS, 3) + 2 * VALUE_MARGIN, 10 * 3 + FIELD_LABEL_H + 1);
 
 /// In a field's value, what follows this is drawn small and grey after the rest: the seconds of a time over an
 /// hour ("1:23|45"), so the hours and minutes keep the box's size.
@@ -863,8 +862,7 @@ pub(super) const fn ink_cells(n: u32, scale: u32) -> u32 {
 /// assert_eq!((box_scale(half.2, half.3), box_scale(240, 296)), (3, 8));
 /// ```
 pub fn box_scale(w: u32, h: u32) -> u32 {
-    let fits =
-        |s: u32| ink_cells(VALUE_CHARS, s) + 2 * VALUE_MARGIN <= w && PIXEL.height as u32 * s + FIELD_LABEL_H < h;
+    let fits = |s: u32| ink_cells(VALUE_CHARS, s) + 2 * VALUE_MARGIN <= w && 10 * s + FIELD_LABEL_H < h;
     (2..=8).rev().find(|&s| fits(s)).unwrap_or(2)
 }
 
@@ -910,17 +908,31 @@ pub(super) fn value_at<'a>((x, y, w, h): (u32, u32, u32, u32), value: &'a str, f
 /// Draws `s` in `style` from `x`, character by character, only those that differ from `old` (all: None), each in its
 /// cell, nothing at or right of `right`.
 pub(crate) fn draw_cells(c: &mut impl Canvas, style: &Style, x: u32, y: u32, right: u32, s: &str, old: Option<&str>) {
-    let cell = CELL * style.scale;
-    for (i, ch) in s.char_indices() {
-        let cx = x + i as u32 * cell;
-        match old.map(|o| o.get(i..).and_then(|t| t.chars().next())) {
-            _ if cx >= right => {}
-            None => {
-                text::draw_clipped(c, style, cx, y, right, s.get(i..i + ch.len_utf8()).unwrap_or(" "));
+    let font = style.font();
+    let mut cx = x;
+    let mut old_chars = old.map(str::chars);
+    let mut buf = [0u8; 4];
+    for ch in s.chars() {
+        let adv = font.advance(ch);
+        let was = old_chars.as_mut().map(|it| it.next());
+        if cx < right {
+            match was {
+                None => {
+                    text::draw_clipped(c, style, cx, y, right, ch.encode_utf8(&mut buf));
+                }
+                Some(Some(prev)) if prev == ch => {}
+                Some(prev) => {
+                    if let Some(p) = prev
+                        && font.advance(p) != adv
+                    {
+                        text::draw_clipped(c, style, cx, y, right, ch.encode_utf8(&mut buf));
+                    } else {
+                        text::redraw_char(c, style, (cx, y, right), prev.unwrap_or(' '), ch);
+                    }
+                }
             }
-            Some(Some(was)) if was == ch => {}
-            Some(was) => text::redraw_char(c, style, (cx, y, right), was.unwrap_or(' '), ch),
         }
+        cx += adv;
     }
 }
 
@@ -960,16 +972,16 @@ pub fn draw_field_frame_as(c: &mut impl Canvas, (x, y, w, h): (u32, u32, u32, u3
         c.fill(x, y + h - 1, w, 1, GREY);
     }
     if !field.is_picture() {
-        let bar = c.theme().zone_bar;
-        text::draw(c, &Style { fg: GREY, ..LABEL }, x + 6, y + bar + 1, Align::Left, label);
+        let ly = y + c.theme().zone_bar.saturating_sub(2);
+        text::draw(c, &Style { fg: GREY, ..LABEL }, x + 6, ly, Align::Left, label);
     }
 }
 
 /// A field's label changed alone (NEXT TURN to TO START): its own box cleared, the new one drawn.
 pub fn redraw_field_label(c: &mut impl Canvas, (x, y, _, _): (u32, u32, u32, u32), was: &str, label: &str) {
-    let bar = c.theme().zone_bar;
-    c.fill(x + 6, y + bar + 1, LABEL.width(was).max(LABEL.width(label)), LABEL.height(), BLACK);
-    text::draw(c, &Style { fg: GREY, ..LABEL }, x + 6, y + bar + 1, Align::Left, label);
+    let ly = y + c.theme().zone_bar.saturating_sub(2);
+    c.fill(x + 6, ly, LABEL.width(was).max(LABEL.width(label)), LABEL.height(), BLACK);
+    text::draw(c, &Style { fg: GREY, ..LABEL }, x + 6, ly, Align::Left, label);
 }
 
 /// Width of the page editor's frame round the selected cell (UI review 2, 5.2 point 5).
@@ -1043,8 +1055,14 @@ pub fn draw_field_value(c: &mut impl Canvas, bx: (u32, u32, u32, u32), value: &s
 /// (a value drawn smaller: "OPEN" then "200-220", 2026-10-25 review).
 pub fn draw_field_value_changes(c: &mut impl Canvas, bx: (u32, u32, u32, u32), old: &str, new: &str, fg: u16) {
     let (style, left, top, big, tail, (l, r)) = value_at(bx, new, fg);
-    let (old_style, _, old_top, old_big, old_tail, _) = value_at(bx, old, fg);
-    if old_big.len() != big.len() || old_tail.len() != tail.len() || old.is_empty() {
+    let (old_style, old_left, old_top, old_big, old_tail, _) = value_at(bx, old, fg);
+    let same_cells = old_style.scale == style.scale
+        && old_left == left
+        && old_big.chars().count() == big.chars().count()
+        && old_tail.chars().count() == tail.chars().count()
+        && old_big.chars().zip(big.chars()).all(|(a, b)| style.font().advance(a) == style.font().advance(b))
+        && old_tail.chars().zip(tail.chars()).all(|(a, b)| TAIL.font().advance(a) == TAIL.font().advance(b));
+    if old.is_empty() || !same_cells {
         let (end, old_end) = (top + style.height(), old_top + old_style.height());
         c.fill(l, old_top, r - l, top.saturating_sub(old_top), BLACK);
         c.fill(l, end, r - l, old_end.saturating_sub(end), BLACK);

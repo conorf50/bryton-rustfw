@@ -45,7 +45,6 @@
 //!   cover the view ([`crate::ign`]), come through the same buffer, their "(c) IGN" drawn into it.
 
 use crate::math::{cos_q16, isqrt, project};
-use crate::text::Face;
 use crate::text::{self, Align, Line, Style};
 use crate::tiles::{Basemap, Layer};
 use crate::ui::{self, Canvas, H, LABEL, W};
@@ -688,10 +687,6 @@ impl Canvas for Clip<'_> {
 
     fn clip(&self) -> (u32, u32, u32, u32) {
         self.r
-    }
-
-    fn face(&self) -> Face {
-        self.c.face()
     }
 
     fn ink(&self, c: u16) -> u16 {

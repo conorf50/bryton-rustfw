@@ -200,7 +200,6 @@ pub fn draw_card(c: &mut impl Canvas, card: &Card) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::text::Face;
     use crate::ui::tests::Frame;
 
     fn head(delta: i32) -> (Line<8>, u16) {
@@ -243,42 +242,35 @@ mod tests {
         }
     }
 
-    /// Updating character by character gives the picture of drawing whole, at both fonts, and a second costs a few
-    /// cells.
+    /// Updating character by character gives the picture of drawing whole, and a second costs a few cells.
     #[test]
     fn update_equals_whole_draw_and_is_small() {
         let bx = (0, crate::ui::PAGE_Y, W, 98);
         let name = "A LONG SEGMENT NAME THAT IS CUT";
-        for face in [Face::Pixel, Face::Barlow] {
-            let mut f = Frame::new();
-            f.face = face;
-            let (a, b) = (head(-69), head(-68));
-            fn h<'a>(name: &'a str, d: &'a (Line<8>, u16)) -> Head<'a> {
-                Head { top: name, big: d.0.as_str(), ink: d.1, sub: "VS RECENT", sub_ink: 0, keep: false }
-            }
-            draw_head(&mut f, bx, &h(name, &a));
-            let before = f.filled();
-            update_head(&mut f, bx, &h(name, &a).shown(), &h(name, &b));
-            let cost = f.filled() - before;
-            let mut whole = Frame::new();
-            whole.face = face;
-            draw_head(&mut whole, bx, &h(name, &b));
-            assert!(f.px == whole.px, "face {face:?}");
-            assert!(cost < 4000, "{cost} px for a second");
-            update_head(&mut f, bx, &h(name, &b).shown(), &h(name, &b));
-            assert_eq!(f.filled() - before, cost, "nothing changed, nothing drawn");
-            // a new colour: every character again
-            let c = head(5);
-            update_head(&mut f, bx, &h(name, &b).shown(), &h(name, &c));
-            let mut whole = Frame::new();
-            whole.face = face;
-            draw_head(&mut whole, bx, &h(name, &c));
-            assert!(f.px == whole.px, "colour, face {face:?}");
-            let mut card = Frame::new();
-            card.face = face;
-            let rows = [Some(("PR", -31)), Some(("KOM", 5)), Some(("QOM", -33)), Some(("RECENT", -34))];
-            draw_card(&mut card, &Card { name, elapsed_s: 5999, rows, new_pr: true });
-            draw_card(&mut Frame::new(), &Card { name: "X", elapsed_s: 6300, rows, new_pr: false });
+        let mut f = Frame::new();
+        let (a, b) = (head(-69), head(-68));
+        fn h<'a>(name: &'a str, d: &'a (Line<8>, u16)) -> Head<'a> {
+            Head { top: name, big: d.0.as_str(), ink: d.1, sub: "VS RECENT", sub_ink: 0, keep: false }
         }
+        draw_head(&mut f, bx, &h(name, &a));
+        let before = f.filled();
+        update_head(&mut f, bx, &h(name, &a).shown(), &h(name, &b));
+        let cost = f.filled() - before;
+        let mut whole = Frame::new();
+        draw_head(&mut whole, bx, &h(name, &b));
+        assert!(f.px == whole.px);
+        assert!(cost < 4000, "{cost} px for a second");
+        update_head(&mut f, bx, &h(name, &b).shown(), &h(name, &b));
+        assert_eq!(f.filled() - before, cost, "nothing changed, nothing drawn");
+        // a new colour: every character again
+        let c = head(5);
+        update_head(&mut f, bx, &h(name, &b).shown(), &h(name, &c));
+        let mut whole = Frame::new();
+        draw_head(&mut whole, bx, &h(name, &c));
+        assert!(f.px == whole.px, "colour");
+        let mut card = Frame::new();
+        let rows = [Some(("PR", -31)), Some(("KOM", 5)), Some(("QOM", -33)), Some(("RECENT", -34))];
+        draw_card(&mut card, &Card { name, elapsed_s: 5999, rows, new_pr: true });
+        draw_card(&mut Frame::new(), &Card { name: "X", elapsed_s: 6300, rows, new_pr: false });
     }
 }

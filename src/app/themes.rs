@@ -17,9 +17,9 @@ impl App {
         ui::menu_rows(self.theme.menu_row)
     }
 
-    /// The font and colours every canvas of this app draws with.
+    /// The theme colours every canvas of this app draws with.
     pub(crate) fn look(&self) -> Theme {
-        Theme { face: self.settings.face, ..self.theme }
+        self.theme
     }
 
     /// The names of the `.ini` files of the themes folder (up to [`MAX_FILES`], 12 characters of letters, digits, `-`
@@ -74,7 +74,11 @@ impl App {
     pub(crate) fn repaint(&mut self, b: &mut impl Board) {
         let look = self.look();
         Panel(b, (0, ui::H), look).fill(0, 0, ui::W, ui::H, ui::BLACK);
-        self.font_changed(b);
+        self.notes.drawn = false; // the banner too, if one is up
+        self.strip_shown = self.strip;
+        self.plan.top = None; // the next-step strip comes back at the next pass
+        ui::draw_strip(&mut Panel(b, (0, ui::H), look), &self.strip);
+        self.show(b);
     }
 
     /// The theme `name` names: a built-in, or a file read from the card. A file that is missing or refused gives
@@ -129,13 +133,6 @@ impl App {
         let name = self.settings.theme;
         let (t, why) = self.resolve(b, &name, Theme::DARK);
         self.theme = t;
-        if said
-            && let Some(f) = t.font
-            && f != self.settings.face
-        {
-            self.settings.face = f; // the file's `font` key: FONT when the theme is picked, not on an AUTO switch
-            self.save_misc(b);
-        }
         self.repaint(b);
         if let (Some(why), true) = (why, said) {
             self.notice(why);

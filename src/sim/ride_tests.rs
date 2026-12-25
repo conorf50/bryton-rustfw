@@ -416,7 +416,7 @@ fn ride_scoring_settings_are_frozen_in_a_ride() {
     app.press(&mut sim, Press::Short(Key::Start));
     run(&mut sim, &mut app, 3000);
     assert!([Setting::Ftp, Setting::MaxHr, Setting::Lthr].iter().all(|&s| app.frozen_in_ride(s)));
-    assert!(!app.frozen_in_ride(Setting::Font));
+    assert!(!app.frozen_in_ride(Setting::Theme));
 }
 
 /// The time in zone counts the zone ridden, not the held one: 184 W within the hold margin of zone 3 is zone 4.
@@ -1018,7 +1018,7 @@ fn imperial_units_on_a_ride_page() {
     let mut l = crate::Line::<12>::new();
     app.settings.text(crate::menu::Setting::Limit(4), &mut l);
     assert_eq!((l.as_str(), crate::menu::Setting::Limit(4).unit_in(true)), ("19", " MPH"), "30 km/h in mph");
-    app.font_changed(&mut sim); // the page drawn whole again, with the new labels
+    app.repaint(&mut sim); // the page drawn whole again, with the new labels
     run(&mut sim, &mut app, 1000);
     sim.save("imperial_page");
 }

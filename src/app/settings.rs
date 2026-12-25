@@ -17,7 +17,6 @@
 //! A setting added from now on lives in the file only: lost to a reset only if it was changed while the file had to
 //! wait.
 
-use crate::text::Face;
 use crate::*;
 use page::Page;
 
@@ -308,8 +307,6 @@ pub struct Settings {
     /// register 11's tag: 0xa7 to 0xa9 on, 0xaa to 0xac off (the same three profiles; an earlier build reads those
     /// as an empty word: defaults).
     pub ahead: bool,
-    /// The face of the text (the FONT setting: PIXEL or BARLOW) instead of the pixel font; kept in register 16, bit 24.
-    pub face: Face,
     /// GPS POWER (BIKE): kept in register 16, bits 25 (SAVER) and 26 (FULL); neither is AUTO.
     pub gps_power: GpsPower,
     /// THEME (DISPLAY): the name of the colour theme, NUL padded; empty is DARK. A built-in's name, or a file's in
@@ -666,7 +663,6 @@ impl Settings {
             alt_m: 500,
             profile: None,
             ahead: true,
-            face: Face::Pixel,
             gps_power: GpsPower::Auto,
             theme: [0; 12],
             power_match: true,
@@ -839,7 +835,6 @@ impl Settings {
                 weight_kg: ((w & 0x7f) as u16 + 30).clamp(*kg.start(), *kg.end()),
                 wprime_j: (500 * (w >> 7 & 0x7f) as u16).clamp(*wp.start(), *wp.end()),
                 wkt_avg: window(w >> 14),
-                face: if w >> 24 & 1 != 0 { Face::Barlow } else { Face::Pixel },
                 gps_power: match w >> 25 & 3 {
                     1 => GpsPower::Saver,
                     2 => GpsPower::Full,
@@ -875,16 +870,7 @@ impl Settings {
             _ => {
                 let remote = [menu::Remote::None, menu::Remote::None, s2, s3];
                 let (weight_kg, wprime_j, bike_hg) = (power::WEIGHT_KG, power::WPRIME_J, power::BIKE_HG);
-                Settings {
-                    weight_kg,
-                    wprime_j,
-                    bike_hg,
-                    wkt_avg: 0,
-                    remote,
-                    face: Face::Pixel,
-                    gps_power: GpsPower::Auto,
-                    ..self
-                }
+                Settings { weight_kg, wprime_j, bike_hg, wkt_avg: 0, remote, gps_power: GpsPower::Auto, ..self }
             }
         }
     }
@@ -909,7 +895,6 @@ impl Settings {
                 GpsPower::Full => 2,
             }) << 25
             | u32::from(self.profile == Some(ride::Profile::Mtb)) << 27
-            | u32::from(self.face != Face::Pixel) << 24
             | (u32::from(self.bike_hg) & 0xff) << 16
             | (self.wkt_avg as u32 & 3) << 14
             | (u32::from(self.wprime_j / 500) & 0x7f) << 7
@@ -1046,7 +1031,6 @@ impl Settings {
             }
             Setting::LapKm => l.push_u32(u32::from(self.lap_km)),
             Setting::LapMin => l.push_u32(u32::from(self.lap_min)),
-            Setting::Font => l.push_str(self.face.name()),
             Setting::Theme if self.auto_theme => l.push_str("AUTO"),
             Setting::Theme => l.push_str(self.theme_name()),
             Setting::DayTheme => l.push_str(Self::name_of(&self.day_theme)),
@@ -1174,7 +1158,6 @@ impl Settings {
             Setting::Units => self.imperial = !self.imperial,
             Setting::Temp => self.temp_f = !self.temp_f,
             Setting::AutoPause => self.auto_pause = (self.auto_pause + 1) % AUTO_PAUSE_KMH.len(),
-            Setting::Font => self.face = self.face.next(),
             // the built-ins only; the card's files are added by the app (App::next_theme)
             Setting::Theme | Setting::DayTheme | Setting::NightTheme => {
                 let slot = match s {
