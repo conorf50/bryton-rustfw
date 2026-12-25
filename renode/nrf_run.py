@@ -24,7 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 ELF = ROOT / 'target/thumbv7em-none-eabihf/release/bryton-rustfw'
 OUT = ROOT / 'target/renode'
-RENODE = os.environ.get('RENODE', '/Applications/Renode.app/Contents/MacOS/renode')
+RENODE = os.environ.get('RENODE') or shutil.which('renode') or '/Applications/Renode.app/Contents/MacOS/renode'
 NRF_BIN = os.environ.get('NRF_BIN', str(Path.home() / 'Documents/bryton/firmware/R039/nordic.bin'))
 
 

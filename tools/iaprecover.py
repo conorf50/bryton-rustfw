@@ -46,7 +46,11 @@ IAP_SUM = 0x00548f3c             # byte sum of R039 iap.bin, the bootloader the 
 EP_OUT, EP_IN = 0x01, 0x81
 CHUNK = 2048
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
-VANILLA = os.path.join(ROOT, 'firmware', 'R039', 'IMG.raw')
+VANILLA_INFO = {
+    'R039': (os.path.join(ROOT, 'firmware', 'R039', 'IMG.raw'), 'IMG.raw', 4026368),
+    'R041': (os.path.join(ROOT, 'firmware', 'R041', 'IMG.raw'), 'R041/IMG.raw', 4030464),
+}
+VANILLA = VANILLA_INFO['R039'][0]
 SUMS = os.path.join(ROOT, 'firmware', 'SHA256SUMS')
 lib = None                       # libusb, loaded by open_unit so the checks import without it
 
@@ -303,15 +307,22 @@ def main():
     if args == ['selftest']:
         return selftest()
     out = args[args.index('--out') + 1] if '--out' in args else 'os_area_readback.bin'
-    van = open(VANILLA, 'rb').read() if os.path.isfile(VANILLA) else None   # absent: compare by hash only
-    size = int(args[args.index('--bytes') + 1], 0) if '--bytes' in args else 4026368
+    if '--version' in args:
+        ver = args[args.index('--version') + 1]
+        if ver not in VANILLA_INFO:
+            sys.exit(f'unknown --version {ver} (known: {", ".join(sorted(VANILLA_INFO))})')
+    else:
+        ver = 'R041' if os.path.isfile(VANILLA_INFO['R041'][0]) else 'R039'
+    van_path, van_key, van_size = VANILLA_INFO[ver]
+    van = open(van_path, 'rb').read() if os.path.isfile(van_path) else None   # absent: compare by hash only
+    size = int(args[args.index('--bytes') + 1], 0) if '--bytes' in args else van_size
     if '--write-vanilla' in args and van is None:
-        sys.exit(f'{VANILLA} missing; run tools/fetch_firmware.py first')
+        sys.exit(f'{van_path} missing; run tools/fetch_firmware.py first')
     img = open(args[args.index('--write') + 1], 'rb').read() if '--write' in args else None
     if img is not None:
         check_image(img)
     if '--write-vanilla' in args:
-        require_hash(van, 'IMG.raw', sums())
+        require_hash(van, van_key, sums())
         check_image(van)
     want = int(args[args.index('--boot-sum-is') + 1], 0) if '--boot-sum-is' in args else IAP_SUM
     h = open_unit()
@@ -330,7 +341,7 @@ def main():
                 write_unit(h, img, f'{args[args.index("--write") + 1]} sha256 {hashlib.sha256(img).hexdigest()[:12]}',
                            want)
             else:
-                write_unit(h, van, 'vanilla R039', want)
+                write_unit(h, van, f'vanilla {ver}', want)
         finally:
             close(h)
         print('done; now run without options for a full independent readback')
@@ -343,16 +354,21 @@ def main():
         close(h)
     got = bytes(got[:size])
     open(out, 'wb').write(got)
-    print(f'read {len(got)} B -> {out}  sha256 {hashlib.sha256(got).hexdigest()}')
+    digest = hashlib.sha256(got).hexdigest()
+    print(f'read {len(got)} B -> {out}  sha256 {digest}')
+    table = sums()
+    for v in ('R041', 'R039'):
+        _vp, vk, vs = VANILLA_INFO[v]
+        if len(got) >= vs and table.get(vk) == hashlib.sha256(got[:vs]).hexdigest():
+            return print(f'MATCHES stock {v} (by hash)')
     if van is None:
-        stock = sums().get('IMG.raw') == hashlib.sha256(got).hexdigest()
-        return print('MATCHES stock R039 (by hash)' if stock else 'not stock R039 (patched, or another version)')
+        return print('not known stock (R039/R041): patched, or another version')
     ref = van[:size]
     if got == ref:
-        print('MATCHES vanilla IMG.raw' + ('' if size == len(van) else f' (first {size} B)'))
+        print(f'MATCHES vanilla {ver} IMG.raw' + ('' if size == len(van) else f' (first {size} B)'))
     else:
         i = next(i for i in range(len(ref)) if got[i] != ref[i])
-        print(f'DIFFERS from vanilla at offset {i:#x}: got {got[i:i+16].hex()} want {ref[i:i+16].hex()}')
+        print(f'DIFFERS from vanilla {ver} at offset {i:#x}: got {got[i:i+16].hex()} want {ref[i:i+16].hex()}')
 
 
 if __name__ == '__main__':

@@ -23,13 +23,13 @@ Not proven: that the firmware decoded the fixes (no probe of its state yet: only
 
 Prints `skip:` and exits 0 without Renode or the release ELF.
 """
-import argparse, os, re, signal, subprocess, sys, threading
+import argparse, os, re, shutil, signal, subprocess, sys, threading
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 ELF = ROOT / 'target/thumbv7em-none-eabihf/release/bryton-rustfw'
 OUT = ROOT / 'target/renode'
-RENODE = os.environ.get('RENODE', '/Applications/Renode.app/Contents/MacOS/renode')
+RENODE = os.environ.get('RENODE') or shutil.which('renode') or '/Applications/Renode.app/Contents/MacOS/renode'
 STALL = (15000, 17000)                       # src/sim/gnss_serve.rs STALL_MS
 
 
