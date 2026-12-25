@@ -13,7 +13,7 @@ running. --off then holds Back 10 s and lets go: the unit switches off, and the 
 standby's WFI (Renode has no standby: the instruction count over 2 s shows whether anything pending keeps waking it,
 the bug that left the unit spinning, dead to the power button, 2026-10-25).
 """
-import argparse, os, re, struct, subprocess, sys
+import argparse, os, re, shutil, struct, subprocess, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -22,7 +22,7 @@ from dev import png, W, H  # noqa: E402
 
 ELF = ROOT / 'target/thumbv7em-none-eabihf/release/bryton-rustfw'
 OUT = ROOT / 'target/renode'
-RENODE = os.environ.get('RENODE', '/Applications/Renode.app/Contents/MacOS/renode')
+RENODE = os.environ.get('RENODE') or shutil.which('renode') or '/Applications/Renode.app/Contents/MacOS/renode'
 SPI = re.compile(r'spi1: .*Write(Byte|UInt32) to 0x20 .*value 0x([0-9A-Fa-f]+)')
 BSRR_G = re.compile(r'gpioPortG: .*Write\w* to 0x18 .*value 0x([0-9A-Fa-f]+)')
 OTG = re.compile(r'usb1: ')

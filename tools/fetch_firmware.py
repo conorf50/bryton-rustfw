@@ -1,24 +1,29 @@
 #!/usr/bin/env python3
-"""Download the stock Rider S510 firmware from Bryton's own update server and check it is R039.
+"""Download the stock Rider S510 firmware from Bryton's own update server and check it against known hashes.
 
-  tools/fetch_firmware.py [--dest DIR]        default DIR = firmware/R039
+  tools/fetch_firmware.py [--dest DIR]        default DIR = firmware/<ver> (R041 or R039)
   tools/fetch_firmware.py --from-readback FILE
       no download: use your own unit's firmware, read back in Engineer Mode with tools/iaprecover.py (for when
-      Bryton no longer serves R039). Only IMG.raw is produced; that is all build.py needs.
+      Bryton no longer serves a supported release). Only IMG.raw is produced; that is all build.py needs.
   tools/fetch_firmware.py selftest            a fake download, no network (check.sh)
 
 Gets img.bin (what the Bryton Active app downloads), writes IMG.raw (= img.bin decompressed, what the patches
 apply to) and checks both against firmware/SHA256SUMS. If Bryton has published a newer release, the hashes
-will not match: the patches here are for R039 only and must not be applied to anything else. Nothing is written
-to DIR until both hashes match (iaprecover.py --write-vanilla trusts what is there), and then by rename.
+will not match: nothing is written to DIR until both hashes match (iaprecover.py --write-vanilla trusts what is
+there), and then by rename.
 """
-import hashlib, os, sys, urllib.request, zlib
+import hashlib, os, re, sys, urllib.request, zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # progress.py, also under python3 -I
 from progress import tqdm
 
 URL = 'https://corp.brytonsport.com/device/riders510/'
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
+# (img.bin key in SHA256SUMS, IMG.raw key in SHA256SUMS, IMG.raw size in bytes)
+KNOWN = {
+    'R039': ('img.bin', 'IMG.raw', 4026368),
+    'R041': ('R041/img.bin', 'R041/IMG.raw', 4030464),
+}
 
 
 def get(name):
@@ -44,26 +49,36 @@ def save(dest, name, data):
 
 
 def main(args, fetch=get):
-    dest = args[args.index('--dest') + 1] if '--dest' in args else os.path.join(ROOT, 'firmware', 'R039')
     want = dict(reversed(line.split()) for line in open(os.path.join(ROOT, 'firmware', 'SHA256SUMS')) if line.strip())
+    dest_arg = args[args.index('--dest') + 1] if '--dest' in args else None
     if '--from-readback' in args:
-        raw = open(args[args.index('--from-readback') + 1], 'rb').read()[:4026368]   # readback may be padded
-        if hashlib.sha256(raw).hexdigest() != want['IMG.raw']:
-            sys.exit('This readback is not stock R039; cannot be used as the base for the patches.')
-        save(dest, 'IMG.raw', raw)
-        return print(f'IMG.raw  OK (stock R039, from your unit) -> {dest}')
-    print(fetch('release.ini').decode(errors='replace').split('[BootLoader]')[0].strip())
+        blob = open(args[args.index('--from-readback') + 1], 'rb').read()
+        for ver in ('R041', 'R039'):
+            _img_k, raw_k, size = KNOWN[ver]
+            if raw_k in want and hashlib.sha256(blob[:size]).hexdigest() == want[raw_k]:
+                dest = dest_arg or os.path.join(ROOT, 'firmware', ver)
+                save(dest, 'IMG.raw', blob[:size])
+                return print(f'IMG.raw  OK (stock {ver}, from your unit) -> {dest}')
+        sys.exit('This readback is not a known stock release (R039/R041); cannot be used.')
+    info = fetch('release.ini').decode(errors='replace').split('[BootLoader]')[0].strip()
+    print(info)
+    m = re.search(r'\b(R\d{3})\b', info)
+    ver = m.group(1) if m else 'R039'
+    if ver not in KNOWN:
+        sys.exit(f'Unsupported stock release {ver} (known: {", ".join(sorted(KNOWN))}). Nothing saved.')
+    img_k, raw_k, _size = KNOWN[ver]
+    dest = dest_arg or os.path.join(ROOT, 'firmware', ver)
     img = fetch('img.bin')
     raw = zlib.decompressobj(16 + 15).decompress(img)       # img.bin = gzip + zero padding + 4-byte sum
-    files = (('img.bin', img), ('IMG.raw', raw))
+    files = (('img.bin', img_k, img), ('IMG.raw', raw_k, raw))
     ok = True
-    for name, data in files:
-        good = hashlib.sha256(data).hexdigest() == want[name]
+    for name, key, data in files:
+        good = key in want and hashlib.sha256(data).hexdigest() == want[key]
         ok &= good
-        print(f'{name:8} {len(data):>8} B  {"OK (stock R039)" if good else "DOES NOT MATCH R039"}')
+        print(f'{name:8} {len(data):>8} B  {f"OK (stock {ver})" if good else f"DOES NOT MATCH {ver}"}')
     if not ok:
-        sys.exit('Not the R039 these patches were made for; do not use them on this firmware. Nothing saved.')
-    for name, data in files:
+        sys.exit(f'Does not match known hashes for {ver}. Nothing saved.')
+    for name, _key, data in files:
         save(dest, name, data)
     print(f'saved to {dest}')
 

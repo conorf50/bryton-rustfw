@@ -111,6 +111,8 @@ def put(volume, data):
         with open(tmp, 'rb') as f:
             if hasattr(fcntl, 'F_NOCACHE'):
                 fcntl.fcntl(f.fileno(), fcntl.F_NOCACHE, 1)  # macOS: read it from the drive, not the cache
+            elif hasattr(os, 'posix_fadvise'):
+                os.posix_fadvise(f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)  # Linux: bypass page cache
             if f.read() != data:
                 raise OSError('the copy read back differently: not used')
         os.replace(tmp, final)

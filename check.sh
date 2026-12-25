@@ -95,9 +95,10 @@ touched_beyond() { [ $skipok = 0 ] || printf '%s\n' "$changed" | grep -vE "$1" |
 # main, --full and a detached HEAD are strict: a missing optional checker fails instead of skipping
 strict=1; [ $skipok = 1 ] && strict=0
 
+HOST="${HOST_TARGET:-$(rustc -vV | sed -n 's/^host: //p')}"
 if [ $quick = 1 ]; then
     step "cargo clippy --release" cargo clippy --release -- -D warnings  # two branches failed the gate on it
-    step "cargo clippy --tests (host)" cargo clippy --tests --target aarch64-apple-darwin -q -- -D warnings
+    step "cargo clippy --tests (host)" cargo clippy --tests --target "$HOST" -q -- -D warnings
     # Tests: a quarter of the fuzz seeds (FUZZ_SCALE, src/sim/fuzz.rs), and on a branch only the tests the changed paths
     # can affect (tools/test_select.py; ALL when anything is shared or unmapped, or with no diff). The gate runs all.
     filters=ALL
@@ -134,7 +135,7 @@ lane_F() {  # the firmware
 }
 
 lane_H() {  # the host
-    step "cargo clippy --tests (host)" cargo clippy --tests --target aarch64-apple-darwin -q -- -D warnings
+    step "cargo clippy --tests (host)" cargo clippy --tests --target "$HOST" -q -- -D warnings
     step "cargo test-host" cargo test-host
     # the phone app's core (app/core, its own lock file and target dir, built for the Mac)
     step "app/core clippy" sh -c 'cd app/core && cargo clippy --all-targets -q -- -D warnings'
@@ -149,7 +150,7 @@ lane_H() {  # the host
     else
         step "app/ios build (simulator)" sh -c 'app/ios/build-core.sh >/dev/null && cd app/ios && xcodebuild -project Bryton.xcodeproj -scheme Bryton -sdk iphonesimulator -destination "generic/platform=iOS Simulator" -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet build'
     fi
-    step "cargo doc" env RUSTDOCFLAGS="-D warnings" cargo doc --target aarch64-apple-darwin --no-deps -q
+    step "cargo doc" env RUSTDOCFLAGS="-D warnings" cargo doc --target "$HOST" --no-deps -q
     # the advisory database is fetched from GitHub: without a network, the cached copy (--offline) is checked instead
     deny() {
         if cargo deny check -s > "$C/deny.out" 2>&1; then cat "$C/deny.out"; return 0; fi
@@ -280,7 +281,7 @@ if [ -n "$bad" ]; then echo "check.sh: FAILED lane(s):$bad (logs in $C/)"; exit 
 # The firmware on Renode's STM32H747 (renode/run.py), when installed (docs/devloop.md, Emulation). After the lanes and
 # only when they passed: it compares the boot screen with target/sim/preview.bmp (lane H's test-host) and needs the
 # image (lane F).
-export RENODE="${RENODE:-/Applications/Renode.app/Contents/MacOS/renode}"
+export RENODE="${RENODE:-$(command -v renode 2>/dev/null || echo /Applications/Renode.app/Contents/MacOS/renode)}"
 if ! command -v "$RENODE" >/dev/null 2>&1; then
     skip "renode (not installed)"
 elif ! touched '^(src/main\.rs|src/lib\.rs|src/app/pass\.rs|src/board/|src/drivers/|src/ui/strip\.rs|src/ui/overview\.rs|link\.x|build\.rs|Cargo\.(toml|lock)|\.cargo/config\.toml|rust-toolchain\.toml|renode/)'; then

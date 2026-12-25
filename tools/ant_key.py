@@ -5,7 +5,7 @@ ANT+ adopter terms (thisisant.com), the second is the key of Shimano's private n
 channel. They are never in this repository, never printed, and an image built with them is for your own unit: do not
 publish out/IMG.bin.
 
-    tools/ant_key.py [IMG.raw]        default firmware/R039/IMG.raw (tools/fetch_firmware.py gets it)
+    tools/ant_key.py [IMG.raw]        default firmware/R041/IMG.raw, else firmware/R039/IMG.raw
 
 The ANT+ key is found by its SHA-256 below, not by an address, so any stock release that carries it works. Shimano's
 is the 8 bytes after it: stock's network key table, network 0 then network 1 (`Ant_SetNetworkKeys` 0xd027d6d4 sets
@@ -27,7 +27,10 @@ def find(img):
 
 
 def main(args):
-    path = args[0] if args else os.path.join(ROOT, 'firmware', 'R039', 'IMG.raw')
+    default = next((os.path.join(ROOT, 'firmware', v, 'IMG.raw') for v in ('R041', 'R039')
+                    if os.path.isfile(os.path.join(ROOT, 'firmware', v, 'IMG.raw'))),
+                   os.path.join(ROOT, 'firmware', 'R039', 'IMG.raw'))
+    path = args[0] if args else default
     img = open(path, 'rb').read()
     i = find(img)
     if i is None:

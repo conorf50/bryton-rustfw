@@ -9,5 +9,5 @@ target = "thumbv7em-none-eabihf"     # Cortex-M7 with FPU (STM32H747 CM7)
 rustflags = ["-C", "target-cpu=cortex-m7", "-C", "target-feature=+strict-align"]
 
 [alias]
-# The library's tests on the Mac (the default target above is the bike computer, which cannot run them).
-test-host = "test --target aarch64-apple-darwin"
+# The library's tests on the host (the default target above is the bike computer, which cannot run them).
+test-host = "test --target x86_64-unknown-linux-gnu"
