@@ -15,7 +15,7 @@
    zeroed at reset as .bss is (hw.rs). Its top 4 KB (PANELDMA) are the panel DMA's buffers (hw.rs PanelDma). */
 MEMORY
 {
-  SDRAM (rx) : ORIGIN = 0xd0000000, LENGTH = 1M
+  SDRAM (rx) : ORIGIN = 0xd0000000, LENGTH = 2M
   DTCM (rwx) : ORIGIN = 0x20000000, LENGTH = 128K
   ITCM (rwx) : ORIGIN = 0x00001000, LENGTH = 4K
   MAP (rw)   : ORIGIN = 0xd1000000, LENGTH = 2688K

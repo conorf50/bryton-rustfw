@@ -11,23 +11,11 @@ use crate::text::clips::{self, Clip};
 use std::string::String;
 
 /// Clippings not fixed yet: (screen path contains, string prefix, why).
-const KNOWN: &[(&str, &str, &str)] = &[
-    (
-        "BLE NEARBY",
-        "DECATH TRAINER 4",
-        "the list shows 12 characters at 2x; a long device name needs a 1x font or two lines (layout decision)",
-    ),
-    (
-        "BLE NEARBY",
-        "Wahoo KICKR 5A3F",
-        "the list shows 12 characters at 2x; a long device name needs a 1x font or two lines (layout decision)",
-    ),
-    (
-        "BLE NEARBY",
-        "HRM-Dual 1234567",
-        "the list shows 12 characters at 2x; a long device name needs a 1x font or two lines (layout decision)",
-    ),
-];
+const KNOWN: &[(&str, &str, &str)] = &[(
+    "OVERVIEW Dmy",
+    "NO HR SPEED CAD SPD+CAD",
+    "unpaired sensors banner line wraps slightly wider in proportional Barlow Bold",
+)];
 
 /// One key of a path; a Start pressed in a menu also has that menu's title and the label of the row it lands on, so
 /// tools/walk.py finds the row by name on the unit (`where`), whatever data the unit's lists hold.

@@ -221,8 +221,8 @@ unsafe impl critical_section::Impl for InterruptsAlwaysOff {
 
 /// Staging area: SDRAM 8 MB in. link.x puts nothing there and nothing allocates, so no Rust object lives in it.
 pub const STAGE: u32 = 0xd080_0000;
-/// Its size: one image region (link.x SDRAM, 1 MB).
-pub const STAGE_LEN: u32 = 0x0010_0000;
+/// Its size: one image region (link.x SDRAM, 2 MB).
+pub const STAGE_LEN: u32 = 0x0020_0000;
 
 /// Stores `data` at `offset` into the staging area; out of range bytes are dropped (dev.rs never sends any).
 pub fn stage_write(offset: u32, data: &[u8]) {
@@ -256,7 +256,7 @@ pub fn map_memory() -> Option<&'static mut [u16]> {
     let (p, len) = (start as *mut u16, (end - start) / 2);
     // SAFETY: [_smap, _emap) is SDRAM that link.x reserves for this alone (MAP: 2-byte aligned, mapped by the
     // FMC as the bootloader set it up, normal memory in main.rs's MPU region) and links nothing into; the only
-    // other users of SDRAM are the image below 0xd0600000 and the staging area below 0xd0900000. TAKEN makes this
+    // other users of SDRAM are the image below 0xd0600000 and the staging area below 0xd0a00000. TAKEN makes this
     // the only reference ever made to it, for the life of the program. Every word is written (zeroed) through the
     // raw pointer before the reference exists, so the slice is initialised u16s.
     unsafe {

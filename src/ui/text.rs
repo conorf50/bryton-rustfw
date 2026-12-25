@@ -184,6 +184,7 @@ pub struct Style {
 
 impl Style {
     /// Returns this style with a different font weight / slant.
+    #[cfg(test)]
     pub const fn with_weight(self, weight: Weight) -> Self {
         Self { weight, ..self }
     }
@@ -259,18 +260,19 @@ pub fn draw_clipped(c: &mut impl Canvas, style: &Style, x: u32, y: u32, right: u
         *p = blend(fg, bg, a as u8);
     }
     let mut x = x;
-    let h = style.height();
+    let font = style.font();
+    let h = u32::from(font.height);
     for ch in s.chars() {
-        let (font, g) = pick(style, ch);
+        if x >= right {
+            break;
+        }
+        let g = font.glyph(ch);
         let w = u32::from(g.advance).min(right.saturating_sub(x));
         #[cfg(test)]
         if w < u32::from(g.advance) && g.w > 0 {
             clips::note("draw_clipped", s, right.saturating_sub(x));
         }
-        if x >= right {
-            break;
-        }
-        blit_glyph(c, (&font, &g), (x, y, w, h), (0, 0), &palette);
+        blit_glyph(c, (font, g), (x, y, w, h), (0, 0), &palette);
         x += w;
     }
     x
@@ -307,16 +309,21 @@ pub fn redraw_char(c: &mut impl Canvas, style: &Style, (x, y, right): (u32, u32,
 pub fn draw_in(c: &mut impl Canvas, style: &Style, x: u32, y: u32, w: u32, align: Align, s: &str) -> u32 {
     // Cut at the last whole character that fits. `get` and not `[..]`: slicing can panic, and its message alone
     // pulls about 8 KB of formatting and Unicode tables into the image.
-    let mut s = s;
+    let font = style.font();
+    let (mut tw, mut end) = (0u32, s.len());
+    for (i, ch) in s.char_indices() {
+        let adv = font.advance(ch);
+        if tw + adv > w {
+            end = i;
+            break;
+        }
+        tw += adv;
+    }
     #[cfg(test)]
-    if style.width(s) > w {
+    if end < s.len() {
         clips::note("draw_in", s, w);
     }
-    while style.width(s) > w {
-        let end = s.char_indices().next_back().map_or(0, |(i, _)| i);
-        s = s.get(..end).unwrap_or("");
-    }
-    let tw = style.width(s);
+    let s = s.get(..end).unwrap_or("");
     let left = match align {
         Align::Left => 0,
         Align::Centre => (w - tw) / 2,

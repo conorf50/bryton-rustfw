@@ -268,9 +268,9 @@ fn notice_fit<'a>(style: &Style, text: &'a str, w: u32) -> &'a str {
 /// Text lines the notification detail shows at once.
 pub const NOTIF_LINES: usize = ((H - LIST_Y - LIST_ROW) / LIST_ROW) as usize;
 
-/// Characters of the pixel font that fit a detail line.
+/// Approximate characters of the body font that fit a detail line.
 pub fn notif_cols() -> usize {
-    ((W - 8) / LABEL.width("W").max(1)) as usize
+    ((W - 8) / LABEL.width("0").max(1)) as usize
 }
 
 /// A notification in full: `app` in the title, `time` and a MORE cue under it, then `lines` (title lines first, in

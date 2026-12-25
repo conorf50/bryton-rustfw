@@ -111,7 +111,7 @@ have worked on the unit); where they differ, section 1 says so. The board's part
 | SDRAM (FMC bank 2) | 0xd0000000 | 64 MB | Alliance Memory AS4C32M16MS-6BIN, 16-bit mobile SDR SDRAM, 50 MHz; no remap |
 
 - The image runs in place from SDRAM 0xd0000000, code and constants included.
-- This firmware's image is 1 MB at most (`link.x`). SDRAM from 0xd0800000 is its staging area for RAM-run.
+- This firmware's image is 2 MB at most (`link.x`). SDRAM from 0xd0800000 is its staging area for RAM-run.
 - **Reserved holes of the peripheral space bus-fault** (seen on the unit 2026-11-03: a dev link `peek 0x584244a8`, a
   typo for RCC_D3AMR 0x580244a8, reset the unit and its USB did not come back): the dev link's peek and poke now reach
   only the 1 KB pages stm32h747xx.h puts a peripheral in (src/link/dev.rs `IO`). The MCU is an H750 (section 1):

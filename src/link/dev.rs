@@ -209,8 +209,8 @@ pub fn poke_ok(a: u32) -> bool {
 pub const MEMORY: [core::ops::RangeInclusive<u32>; 4] =
     [0x2000_0000..=0x2001_fffc, 0xd000_0000..=0xd3ff_fffc, 0xe000_e100..=0xe000_e33c, 0xe000_ed04..=0xe000_ed04];
 
-/// Largest image `load` accepts: the 1 MB link region (link.x).
-pub const STAGE_MAX: u32 = 1 << 20;
+/// Largest image `load` accepts: the 2 MB link region (link.x).
+pub const STAGE_MAX: u32 = 2 << 20;
 
 /// The running figures `info` reports, measured by the main loop.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -728,7 +728,7 @@ impl Session {
                     self.load = Some(Load { size, sum, got: 0, acc: 0, head: [0; HEAD], seen_ms: stats.uptime_ms });
                     h.send(b"ready\n");
                 }
-                _ => h.send(b"err usage: load <size 156..1048576> <sum>\n"),
+                _ => h.send(b"err usage: load <size 156..2097152> <sum>\n"),
             },
             Some(b"peek") => match (words.next().and_then(parse), words.next().map_or(Some(1), parse)) {
                 (Some(a), Some(n @ 1..=64))

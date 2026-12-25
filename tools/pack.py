@@ -22,7 +22,7 @@ import os, struct, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ELF = os.path.join(ROOT, 'target', 'thumbv7em-none-eabihf', 'release', 'bryton-rustfw')
 OUT = os.path.join(ROOT, 'out')
-BASE, SPAN = 0xd0000000, 0x00100000           # load address, and the 1 MB image (link.x SDRAM region)
+BASE, SPAN = 0xd0000000, 0x00200000           # load address, and the 2 MB image (link.x SDRAM region)
 MIN_SIZE = 0x100001
 FLAGS = ('EMMC_WRITE', 'DIAG_STOP', 'USB_HS', 'USB_PACE_US', 'POWER_STEPS', 'FAST_LINK')   # main.rs BUILD_FLAGS
 MARK = int.from_bytes(b'BFLG', 'little')
@@ -96,7 +96,7 @@ def main():
     end = 0
     for paddr, data in load_segments(ELF):
         if not (BASE <= paddr and paddr + len(data) <= BASE + SPAN):
-            sys.exit(f'pack.py: segment at 0x{paddr:08x} is outside 0x{BASE:08x}..+1 MB')
+            sys.exit(f'pack.py: segment at 0x{paddr:08x} is outside 0x{BASE:08x}..+2 MB')
         raw[paddr - BASE:paddr - BASE + len(data)] = data
         end = max(end, paddr - BASE + len(data))
     sp, reset = struct.unpack_from('<2I', raw, 0)
@@ -110,7 +110,7 @@ def main():
         sys.exit(f'pack.py: 0x94 holds {tag!r}, the updater needs "R" + 3 digits')
     if size != end:
         sys.exit(f'pack.py: image size word 0x{size:x} != loaded end 0x{end:x}')
-    img = bytes(raw) + (sum(raw) & 0xffffffff).to_bytes(4, 'little')   # 1 MB + trailer: the updater wants > 1 MB
+    img = bytes(raw) + (sum(raw) & 0xffffffff).to_bytes(4, 'little')   # 2 MB + trailer: the updater wants > 1 MB
     if not (MIN_SIZE <= len(img) < 0xa00001):
         sys.exit(f'pack.py: image of {len(img)} B outside {MIN_SIZE}..0xa00000')
     if (sum(img[:-4]) & 0xffffffff) != int.from_bytes(img[-4:], 'little'):

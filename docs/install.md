@@ -2,7 +2,7 @@
 
 ## Build
 
-    ./check.sh          # fmt, clippy, host tests, build, pack -> out/IMG.bin (1 MB + trailer), out/update.ini;
+    ./check.sh          # fmt, clippy, host tests, build, pack -> out/IMG.bin (2 MB + trailer), out/update.ini;
                         # plus the Renode checks when RENODE points at Renode (docs/devloop.md, Emulation)
 
 ### Build variants

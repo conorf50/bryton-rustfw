@@ -900,10 +900,10 @@ fn rtc_ss() -> (u32, u32) {
     (tr, ss)
 }
 
-/// The CRC-32 of the image in SDRAM, from its first word to its size (vector table word 0x98, hw.rs; 1 MB at most):
+/// The CRC-32 of the image in SDRAM, from its first word to its size (vector table word 0x98, hw.rs; 2 MB at most):
 /// what a self-refresh must leave as it was.
 fn image_crc() -> u32 {
-    let words = rd(0xd000_0098).min(0x0010_0000) / 4;
+    let words = rd(0xd000_0098).min(0x0020_0000) / 4;
     bryton_rustfw::inflate::crc32((0..words).flat_map(|k| rd(0xd000_0000 + 4 * k).to_le_bytes()))
 }
 
@@ -913,7 +913,7 @@ fn image_crc() -> u32 {
 /// geometry is BOARD.md 3's, not checked word by word). After a Stop they must read as at boot: 32 uncached reads,
 /// a few us (`prof`'s `wake` section counts them; docs/power.md "Phase 2b").
 fn image_marks() -> u32 {
-    let words = (rd(0xd000_0098).min(0x0010_0000) / 4).max(1);
+    let words = (rd(0xd000_0098).min(0x0020_0000) / 4).max(1);
     (0..32u32).fold(0, |a, k| {
         let w = (k * (words / 32) + k * 256) % words;
         a.rotate_left(5) ^ rd(0xd000_0000 + 4 * w)

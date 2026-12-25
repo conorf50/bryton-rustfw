@@ -168,8 +168,8 @@ def main():
 
     families = [
         ('BARLOW', 'Bold', BARLOW_TTF, SCALES),
-        ('REGULAR', 'Regular', REGULAR_TTF, range(1, 4)),
-        ('ITALIC', 'Italic', ITALIC_TTF, range(2, 3)),
+        ('REGULAR', 'Regular', REGULAR_TTF, range(1, 5)),
+        ('ITALIC', 'Italic', ITALIC_TTF, range(2, 4)),
     ]
     total = len(extras) * 2
     for prefix, label, ttf_path, scales in families:
@@ -207,7 +207,9 @@ def main():
         '        (Weight::Regular, 1) => &REGULAR1,',
         '        (Weight::Regular, 2) => &REGULAR2,',
         '        (Weight::Regular, 3) => &REGULAR3,',
+        '        (Weight::Regular, 4) => &REGULAR4,',
         '        (Weight::Italic, 2) => &ITALIC2,',
+        '        (Weight::Italic, 3) => &ITALIC3,',
         '        (_, 1) => &BARLOW1,',
         '        (_, 2) => &BARLOW2,',
         '        (_, 3) => &BARLOW3,',
