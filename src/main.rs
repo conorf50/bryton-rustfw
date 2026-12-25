@@ -796,9 +796,25 @@ fn standby_crumb_at_boot() {
 
 fn standby() -> ! {
     crumb_write(CRUMB, STANDBY_CRUMB);
+    // PA0 (WKUP1, active high) may still be high or bouncing after PA1 (Back) released: require 200 ms of stable low
+    // (capped at 10 s so a stuck button cannot keep the unit on) before arming the rising-edge wake-up.
+    let mut low_ms = 0u32;
+    for _ in 0..10_000 / 5 {
+        if pin_low(Port::A, 0) {
+            low_ms += 5;
+            if low_ms >= 200 {
+                break;
+            }
+        } else {
+            low_ms = 0;
+        }
+        delay_ms(5);
+    }
     wr(PWR_WKUPEPR, 0); // all wake-up pins off while changing them
     wr(PWR_WKUPCR, 0x3f); // clear the wake-up flags
     wr(PWR_WKUPEPR, 1); // WKUPEN1, polarity rising (WKUPP1 = 0), no pull
+    delay_ms(5);
+    wr(PWR_WKUPCR, 0x3f); // clear any edge latched while enabling WKUPEN1
     modify(PWR_CPUCR, 0, 1 << 9); // CSSF: clear the standby / stop flags
     // RMVF set then cleared (cleared too in case the flags stay held while it is set): the reset flags read at the
     // next boot are then only this switch-off's (they otherwise add up from the last power-on reset)
