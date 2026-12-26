@@ -224,6 +224,7 @@ fn erg_follows_the_workout_and_the_ride_records_the_trainer() {
     assert_eq!(app.screen(), Screen::Ride(crate::WORKOUT));
     super::tests::assert_consistent(&sim, &app);
     sim.save("workout_page");
+    super::theme_tests::save_light(&mut sim, &mut app, "workout_page");
     app.press(&mut sim, Press::Short(Key::Page));
     assert_eq!(app.screen(), Screen::Ride(0), "the next place in the round is the first page");
     // in ERG the cadence box's edge bar goes red under 60 rpm (and only then)

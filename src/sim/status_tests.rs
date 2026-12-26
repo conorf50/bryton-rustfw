@@ -45,6 +45,7 @@ fn a_tap_on_a_field_opens_quick_status_and_back_returns() {
         super::tests::assert_consistent(&sim, &app);
         if n == 0 {
             sim.save("quick_status");
+            super::theme_tests::save_light(&mut sim, &mut app, "quick_status");
         }
         app.input(&mut sim, Input::Back);
         assert_eq!(app.screen(), Screen::Ride(0), "Back returns to the same page");

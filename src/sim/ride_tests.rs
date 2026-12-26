@@ -146,6 +146,7 @@ fn the_zone_bar_follows_its_number_and_is_all_that_is_redrawn() {
     let bar = u64::from(bx.2) * u64::from(ui::theme::ZONE_BAR.1);
     assert!(px >= bar && px < u64::from(bx.2) * u64::from(bx.3) / 2, "the bar and the changed digits only: {px} px");
     sim.save("zone_bar");
+    super::theme_tests::save_light(&mut sim, &mut app, "zone_bar");
 }
 
 /// A zone bar of 4 px (the least a theme sets): the heart rate box draws with the label under it, nothing falls off

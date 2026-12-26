@@ -29,9 +29,9 @@ This folder holds the fonts, design tokens, reference screenshots, and hardware 
 | Page start (`PAGE_Y`) | `24 px` | 2 px gap below the status strip |
 | Field label band (`FIELD_LABEL_H`) | `22 px` | Label sits above the value; keep descenders inside this band |
 | Banner height (`BANNER_H`) | `47 px` | Top overlay banner (`PAGE_Y + FIELD_LABEL_H + 1`) |
-| Zone bar (`ZONE_BAR`) | `8 px` (range `4–8 px`) | Drawn at the top of power/HR cells |
-| Selection frame (`FRAME`) | `3 px` (range `1–4 px`) | Page editor highlight border |
-| Menu row (`MENU_ROW`) | `44 px` (range `44–56 px`) | Also the minimum recommended touch target height |
+| Zone bar (`ZONE_BAR`) | `8 px` (range `4-8 px`) | Drawn at the top of power/HR cells |
+| Selection frame (`FRAME`) | `3 px` (range `1-4 px`) | Page editor highlight border |
+| Menu row (`MENU_ROW`) | `44 px` (range `44-56 px`) | Also the minimum recommended touch target height |
 
 ## Font scales (Barlow Semi Condensed)
 

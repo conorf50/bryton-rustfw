@@ -210,6 +210,7 @@ fn the_quick_panel_has_the_remote_the_meter_and_the_light() {
     assert_eq!(sim.nordic.phone.as_ref().unwrap().commands, [2, 5], "volume up");
     super::tests::assert_consistent(&sim, &app);
     sim.save("quick_panel");
+    super::theme_tests::save_light(&mut sim, &mut app, "quick_panel");
 
     // the meter: the POWER line arms ZERO, a second tap calibrates, the result shows on the button
     n.0 = 1; // the swipe down

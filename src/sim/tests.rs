@@ -528,6 +528,7 @@ fn every_layout_draws() {
         assert_eq!(app.screen(), Screen::Ride(0));
         assert_consistent(&sim, &app);
         sim.save(&std::format!("layout_{id}"));
+        super::theme_tests::save_light(&mut sim, &mut app, &std::format!("layout_{id}"));
     }
 }
 
@@ -593,6 +594,7 @@ fn notice_banner_over_a_ride_page() {
     assert!(app.notes.ms.is_some());
     assert_consistent(&sim, &app);
     sim.save("banner");
+    super::theme_tests::save_light(&mut sim, &mut app, "banner");
     run(&mut sim, &mut app, u64::from(BANNER_MS));
     assert!(app.notes.ms.is_none(), "gone by itself");
     assert_consistent(&sim, &app);

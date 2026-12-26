@@ -86,6 +86,7 @@ fn the_ready_card_lists_gps_sensors_and_battery_and_never_delays_the_ride() {
     assert_eq!(app.notes.text.as_str(), "NO GPS  BATT 12 %\nLOW BATT NO POWER");
     run(&mut sim, &mut app, 500);
     sim.save("ready_card");
+    super::theme_tests::save_light(&mut sim, &mut app, "ready_card");
     app.press(&mut sim, Press::Short(Key::Start));
     assert_eq!(app.notes.text.as_str(), "RECORDING", "skipped, and said");
     assert_eq!(app.ride.state(), ride::State::Running, "Start on the card does not pause");

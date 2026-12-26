@@ -224,6 +224,7 @@ fn course_ride() {
     run(&mut sim, &mut app, 3000);
     assert_consistent(&sim, &app);
     sim.save("course_profile");
+    super::theme_tests::save_light(&mut sim, &mut app, "course_profile");
     let (px, t0) = (sim.pixels, sim.ms);
     run(&mut sim, &mut app, 20_000);
     assert_consistent(&sim, &app);
@@ -686,6 +687,7 @@ fn climb_page_in_the_round() {
                 assert_eq!(count(&app), base + 1, "one more page");
                 assert_eq!(app.screen(), Screen::Ride(crate::CLIMB), "opened at the climb's start");
                 sim.save("climb_page");
+                super::theme_tests::save_light(&mut sim, &mut app, "climb_page");
                 shown = true;
                 if mode == 2 {
                     assert_consistent(&sim, &app);

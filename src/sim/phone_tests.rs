@@ -457,6 +457,7 @@ fn notifications_list_and_detail() {
     assert_eq!(text(2).map(|r| r.0), Some("Ana".into()));
     assert_eq!(text(3), None);
     sim.save("notifs_list");
+    super::theme_tests::save_light(&mut sim, &mut app, "notifs_list");
 
     // one tap opens the row
     let y = (ui::LIST_Y + ui::MENU_ROW + 10) as u16;
@@ -468,6 +469,7 @@ fn notifications_list_and_detail() {
     let joined: Vec<&str> = lines[1..].iter().map(|l| l.0).collect();
     assert_eq!(joined.join(" "), LONG, "the message whole, wrapped at spaces");
     sim.save("notifs_detail");
+    super::theme_tests::save_light(&mut sim, &mut app, "notifs_detail");
     // Page / Lap at the end of a short text change nothing
     app.input(&mut sim, Input::Next);
     assert_eq!(app.screen(), Screen::Notif(1, 0));

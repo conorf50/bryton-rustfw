@@ -52,6 +52,7 @@ fn workout_from_the_calendar() {
     run(&mut sim, &mut app, 1000);
     assert_consistent(&sim, &app);
     sim.save("workout_steps");
+    super::theme_tests::save_light(&mut sim, &mut app, "workout_steps");
 
     let tones = sim.tones.len();
     app.press(&mut sim, Press::Short(Key::Start));
@@ -292,6 +293,7 @@ fn workout_gauge_field() {
     assert_eq!(color, z[1], "{w} W in 200-220 W: green");
     assert_consistent(&sim, &app);
     sim.save("workout_gauge");
+    super::theme_tests::save_light(&mut sim, &mut app, "workout_gauge");
 
     // what a second costs: the strip, the step's time left, the number's changed characters, the marker
     let (px0, s0) = (sim.pixels, sim.ms);

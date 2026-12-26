@@ -841,3 +841,42 @@ fn the_theme_is_applied_after_a_late_card() {
     assert_eq!(app2.settings.theme_name(), "SUNNY");
     assert_eq!(app2.theme, sunny);
 }
+
+/// Renders the current screen in `Theme::LIGHT` as `<name>_light.bmp`, then restores the previous theme.
+pub(super) fn save_light(sim: &mut Sim, app: &mut App, name: &str) {
+    let was = app.theme;
+    app.theme = Theme::LIGHT;
+    app.show(sim);
+    sim.save(&std::format!("{name}_light"));
+    app.theme = was;
+    app.show(sim);
+}
+
+/// Captures Light-theme parity screenshots for the main menus and overview states.
+#[test]
+fn light_menus_and_overview_parity() {
+    let (mut sim, mut app) = unit(None);
+    set_theme(&mut sim, &mut app, Theme::LIGHT);
+
+    // Menus
+    for (menu_id, name) in [
+        (Menu::Main, "menu_main_light"),
+        (Menu::Settings, "menu_settings_light"),
+        (Menu::Sensors, "menu_sensors_light"),
+        (Menu::Workouts, "menu_workouts_light"),
+    ] {
+        app.open(Screen::Menu(menu_id, 0));
+        app.show(&mut sim);
+        run(&mut sim, &mut app, 400);
+        super::tests::assert_consistent(&sim, &app);
+        sim.save(name);
+    }
+
+    // Overview notice
+    app.open(Screen::Ride(crate::OVERVIEW));
+    app.show(&mut sim);
+    app.notice("GPS READY");
+    run(&mut sim, &mut app, 400);
+    super::tests::assert_consistent(&sim, &app);
+    sim.save("overview_notice_light");
+}
